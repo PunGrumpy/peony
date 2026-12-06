@@ -369,6 +369,12 @@ struct ControlTests {
     #expect(Control.socketPath(home: URL(filePath: "/Users/alex")) == "/Users/alex/Library/Application Support/Peony/control.sock")
     #expect(Control.socketPath(home: URL(filePath: "/Users/" + String(repeating: "a", count: 120))) == nil)
   }
+
+  @Test func `a peony in a redirected home never opens the app, which would be the installed one`() {
+    #expect(Control.launchedAppCanAnswer(environment: [:]))
+    #expect(Control.launchedAppCanAnswer(environment: ["HOME": "/Users/alex"]))
+    #expect(!Control.launchedAppCanAnswer(environment: ["CFFIXED_USER_HOME": "/tmp/peony-e2e.abc123"]))
+  }
 }
 
 /// The control socket, end to end over real Unix sockets in a short temporary directory.

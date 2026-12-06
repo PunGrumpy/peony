@@ -1,7 +1,8 @@
 import Foundation
 import PeonyCore
 
-/// Sends the request, opening Peony first when the request may and nothing answered.
+/// Sends the request, opening Peony first when the request may and nothing answered. In a redirected
+/// home (`Control.launchedAppCanAnswer`) it reports nobody running instead, and opens nothing.
 func send(_ request: ControlRequest) async -> ControlReply {
   guard let path = Control.socketPath() else { return .refused(.pathTooLong) }
   // The app holds a connect or disconnect until its own deadline, so allow a little past it.
@@ -10,7 +11,7 @@ func send(_ request: ControlRequest) async -> ControlReply {
   case .connect(_, let wait), .disconnect(let wait): wait.duration + .seconds(10)
   }
   let reply = await ControlSocket.send(request, to: path, timeout: timeout)
-  guard request.launchesApp, reply == .refused(.notRunning) else { return reply }
+  guard request.launchesApp, reply == .refused(.notRunning), Control.launchedAppCanAnswer() else { return reply }
   guard launchApp() else { return .refused(.couldNotLaunch) }
 
   let deadline = ContinuousClock.now + .seconds(10)

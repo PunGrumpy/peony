@@ -17,6 +17,13 @@ public enum Control {
     return path.utf8.count < MemoryLayout.size(ofValue: sockaddr_un().sun_path) ? path : nil
   }
 
+  /// False when `CFFIXED_USER_HOME` redirects the home. The only app `open` can then start by bundle id
+  /// is the installed one: a running one serves the real home's socket and never answers this one, and
+  /// a fresh one would start inside the redirected home, because `open` passes the environment on.
+  public static func launchedAppCanAnswer(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+    environment["CFFIXED_USER_HOME"] == nil
+  }
+
   /// One value as one line of JSON, the newline included. Keys are sorted so the output is stable.
   public static func line(_ value: some Encodable) throws -> Data {
     let encoder = JSONEncoder()
