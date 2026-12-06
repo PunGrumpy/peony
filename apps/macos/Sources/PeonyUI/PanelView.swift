@@ -268,6 +268,8 @@ private struct RouteRow: View {
         Spacer(minLength: 8)
         trailing
       }
+      .opacity(isUnavailable ? 0.5 : 1)
+      .animation(reduceMotion ? nil : Motion.standard, value: isUnavailable)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
       .background {
@@ -280,7 +282,7 @@ private struct RouteRow: View {
         } else {
           // Hover is seen dozens of times a day, so it's the faintest change that still reads.
           WellRow.shape
-            .fill(Brand.ink.opacity(hovering ? 0.04 : 0))
+            .fill(Brand.ink.opacity(hovering && !isUnavailable ? 0.04 : 0))
             .animation(Motion.hover, value: hovering)
         }
       }
@@ -295,6 +297,9 @@ private struct RouteRow: View {
   }
 
   private var isActive: Bool { state.wantsOn }
+
+  /// The panel is busy with another row, so this one can't be picked until it's done.
+  private var isUnavailable: Bool { locked && !isActive && !isNext && state == .off }
 
   private var trailing: some View {
     ZStack(alignment: .trailing) {
@@ -328,7 +333,7 @@ private struct RouteRow: View {
     case .disconnecting: Tag(text: "Leaving", color: Brand.muted)
     case .failed(let failure): Tag(text: failure.wasConnected ? "Dropped" : "Failed", color: Brand.warning)
     case .off:
-      if let shortcut {
+      if let shortcut, !isUnavailable {
         Text("⌘\(shortcut)").font(Typeface.mono).foregroundStyle(Brand.muted)
       }
     }
