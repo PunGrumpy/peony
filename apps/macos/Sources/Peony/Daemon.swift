@@ -43,9 +43,14 @@ struct Daemon {
 
   var executable: String { AppTools.executable(tool) }
 
-  /// Nil when the client isn't there or the service doesn't answer.
+  /// How long a client gets to answer before Peony moves on without it. A healthy status
+  /// takes under 0.1 s; five seconds leaves room for a loaded Mac.
+  static let answerTimeout: Duration = .seconds(5)
+
+  /// Nil when the client isn't there or the service doesn't answer in time.
   func status() async -> DaemonStatus? {
-    guard let result = try? await Command.run(executable, "status", "--json") else { return nil }
+    guard let result = try? await Command.run(executable, arguments: ["status", "--json"], timeout: Self.answerTimeout)
+    else { return nil }
     return try? parse(result.output)
   }
 }
