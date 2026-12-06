@@ -193,6 +193,20 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     }
   }
 
+  /// What the Keychain holds for a profile, and so what deleting it removes from there.
+  public enum KeychainContents: Sendable {
+    case nothing, password, configuration, configurationAndPassword
+  }
+
+  public var keychainContents: KeychainContents {
+    switch (keepsConfigInKeychain, needsPassword) {
+    case (false, false): .nothing
+    case (false, true): .password
+    case (true, false): .configuration
+    case (true, true): .configurationAndPassword
+    }
+  }
+
   static func hostOnly(_ url: String) -> String {
     URLComponents(string: url)?.host ?? url
   }
