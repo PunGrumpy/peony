@@ -222,6 +222,7 @@ public enum ControlRefusal: Error, Equatable, Sendable {
   case ambiguous(query: String, matches: [ControlSnapshot.VPN])
   /// Nothing answered on the socket, or the app quit before it replied.
   case notRunning
+  case noReply
   case couldNotLaunch
   /// The app speaks another `Control.version`, usually because it was upgraded while running.
   case outdated(app: Int)
@@ -240,6 +241,8 @@ public enum ControlRefusal: Error, Equatable, Sendable {
       "\(matches.count) VPNs are named \"\(query)\". Use one's id from `peony list --json` instead."
     case .notRunning:
       "Peony isn't running. `peony connect` opens it."
+    case .noReply:
+      ""
     case .couldNotLaunch:
       "Peony didn't open, or didn't answer within 10 seconds."
     case .outdated:
@@ -269,7 +272,7 @@ public enum ControlReply: Equatable, Sendable {
     case .answered(.timedOut, _): 5
     case .answered(.interrupted, _): 6
     case .refused(.noSuchVPN), .refused(.ambiguous): 4
-    case .refused(.notRunning), .refused(.couldNotLaunch), .refused(.outdated), .refused(.blocked), .refused(.pathTooLong), .refused(.disabled): 3
+    case .refused(.notRunning), .refused(.noReply), .refused(.couldNotLaunch), .refused(.outdated), .refused(.blocked), .refused(.pathTooLong), .refused(.disabled): 3
     }
   }
 }
@@ -466,6 +469,8 @@ extension ControlRefusal: Codable {
       try container.encode(matches, forKey: .vpns)
     case .notRunning:
       try container.encode(Code.notRunning, forKey: .code)
+    case .noReply:
+      break
     case .couldNotLaunch:
       try container.encode(Code.couldNotLaunch, forKey: .code)
     case .outdated(let app):
