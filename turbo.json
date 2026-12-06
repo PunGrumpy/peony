@@ -21,6 +21,9 @@
     "snapshots": {
       "cache": false
     },
+    "contrast": {
+      "cache": false
+    },
     "e2e": {
       "cache": false
     },
