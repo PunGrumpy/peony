@@ -118,7 +118,7 @@ Passwords and WireGuard and OpenVPN configs live in your Keychain. Remove everyt
 
 ## Develop
 
-You need [Bun](https://bun.sh) and the Command Line Tools. Xcode isn't required.
+You need [Bun](https://bun.sh), at the version in `package.json`, and the Command Line Tools with Swift 6.2 or later. Xcode isn't required. `bun run e2e` also needs `jq`: `brew install jq`.
 
 ```sh
 bun install
@@ -129,6 +129,7 @@ bun run build         # Peony.app and the site
 bun run package       # .dmg, .zip, checksums and the Homebrew cask
 bun run install-app   # build, copy to /Applications, relaunch
 bun run snapshots     # re-render every panel state
+bun run contrast      # check the text colours' contrast, light and dark
 bun run icon          # regenerate the app icon
 ```
 
