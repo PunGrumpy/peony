@@ -211,7 +211,7 @@ private struct ProfileEditor: View {
       installTool: { Terminal.run(draft.type.tool.install) },
       deletion: ProfileForm.Deletion(
         name: profile.name,
-        isConnected: model.connection.profileID == profile.id && model.connection.state.wantsOn,
+        isInUse: model.connection.profileID == profile.id && model.connection.state.wantsOn,
         keychainContents: profile.keychainContents,
         perform: { model.delete(profile.id) }))
       .navigationTitle(profile.name)

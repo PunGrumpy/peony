@@ -10,16 +10,17 @@ public struct ProfileForm: View {
   /// Deleting a saved VPN, named as saved rather than as currently typed.
   public struct Deletion {
     let name: String
-    let isConnected: Bool
+    /// On, or on its way up. Deleting it stops either.
+    let isInUse: Bool
     let keychainContents: Profile.KeychainContents
     let perform: () -> Void
 
     public init(
-      name: String, isConnected: Bool, keychainContents: Profile.KeychainContents = .password,
+      name: String, isInUse: Bool, keychainContents: Profile.KeychainContents,
       perform: @escaping () -> Void
     ) {
       self.name = name
-      self.isConnected = isConnected
+      self.isInUse = isInUse
       self.keychainContents = keychainContents
       self.perform = perform
     }
@@ -27,7 +28,7 @@ public struct ProfileForm: View {
     /// What deleting it turns off and removes, and no more.
     var message: String {
       var sentences: [String] = []
-      if isConnected { sentences.append("It's connected now, so Peony turns it off first.") }
+      if isInUse { sentences.append("It's in use now, so Peony turns it off first.") }
       switch keychainContents {
       case .nothing: break
       case .password: sentences.append("Peony also removes its saved password from the Keychain.")
