@@ -263,4 +263,24 @@ for (name, size, view) in panes {
     renderInWindow(view, size: size, dark: dark, to: output.appending(path: "settings-\(name)-\(dark ? "dark" : "light").png"))
   }
 }
-print("Wrote \((states.count + panes.count) * 2 + 2) snapshots to \(output.path)")
+// The log window, empty and holding a short made-up connect. Its scroll view is AppKit too.
+let logLines = [
+  "Connecting to vpn.acme.co:443",
+  "Connected to gateway.",
+  "Authenticated.",
+  "Remote gateway has allocated a VPN.",
+  "Got address: 10.122.0.8",
+  "Negotiation complete.",
+  "Interface ppp0 is UP.",
+  "Setting new routes...",
+  "Adding VPN nameservers...",
+  "Tunnel is up and running.",
+].enumerated().map { LogLine(id: $0.offset, text: $0.element) }
+let logs: [(String, [LogLine])] = [("empty", []), ("lines", logLines)]
+for (name, lines) in logs {
+  for dark in [false, true] {
+    renderInWindow(LogView(lines: lines), size: CGSize(width: 640, height: 420), dark: dark,
+                   to: output.appending(path: "log-\(name)-\(dark ? "dark" : "light").png"))
+  }
+}
+print("Wrote \((states.count + panes.count + logs.count) * 2 + 2) snapshots to \(output.path)")
