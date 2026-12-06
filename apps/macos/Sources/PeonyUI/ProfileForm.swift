@@ -10,13 +10,33 @@ public struct ProfileForm: View {
   /// Deleting a saved VPN, named as saved rather than as currently typed.
   public struct Deletion {
     let name: String
-    let isConnected: Bool
+    /// On, or on its way up. Deleting it stops either.
+    let isInUse: Bool
+    let keychainContents: Profile.KeychainContents
     let perform: () -> Void
 
-    public init(name: String, isConnected: Bool, perform: @escaping () -> Void) {
+    public init(
+      name: String, isInUse: Bool, keychainContents: Profile.KeychainContents,
+      perform: @escaping () -> Void
+    ) {
       self.name = name
-      self.isConnected = isConnected
+      self.isInUse = isInUse
+      self.keychainContents = keychainContents
       self.perform = perform
+    }
+
+    /// What deleting it turns off and removes, and no more.
+    var message: String {
+      var sentences: [String] = []
+      if isInUse { sentences.append("It's in use now, so Peony turns it off first.") }
+      switch keychainContents {
+      case .nothing: break
+      case .password: sentences.append("Peony also removes its saved password from the Keychain.")
+      case .configuration: sentences.append("Peony also removes its saved configuration from the Keychain.")
+      case .configurationAndPassword:
+        sentences.append("Peony also removes its saved configuration and password from the Keychain.")
+      }
+      return sentences.isEmpty ? "This can't be undone." : sentences.joined(separator: " ")
     }
   }
 
@@ -112,9 +132,7 @@ public struct ProfileForm: View {
     .confirmationDialog("Delete “\(deletion?.name ?? "")”?", isPresented: $confirmingDelete) {
       Button("Delete", role: .destructive) { deletion?.perform() }
     } message: {
-      Text(deletion?.isConnected == true
-        ? "It's connected now, so Peony turns it off first. Peony also removes its saved password from the Keychain."
-        : "Peony also removes its saved password from the Keychain.")
+      Text(deletion?.message ?? "")
     }
     .onChange(of: focus) { left, _ in
       if let left { touched.insert(left) }

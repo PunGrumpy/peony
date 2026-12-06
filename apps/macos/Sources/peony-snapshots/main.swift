@@ -197,9 +197,10 @@ for dark in [false, true] {
          dark: dark, to: output.appending(path: "menubar-\(dark ? "dark" : "light").png"))
 }
 // Settings panes. Forms are AppKit controls, which ImageRenderer can't draw, so these go
-// through a window that never comes on screen.
+// through a window that never comes on screen. cacheDisplay draws only the view, so the
+// window's background goes under it, or a pane's unfilled parts come out see-through.
 @MainActor func renderInWindow(_ view: some View, size: CGSize, dark: Bool, to url: URL) {
-  let host = NSHostingView(rootView: view)
+  let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
   let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
   window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
   window.contentView = host
@@ -230,7 +231,7 @@ var newWireGuard = ProfileDraft()
 newWireGuard.type = .wireGuard
 newWireGuard.name = "Home"
 newWireGuard.secret = "[Interface]\nPrivateKey = …\nPostUp = ./route.sh\n\n[Peer]\nPublicKey = …\n"
-let deletion = ProfileForm.Deletion(name: "Office", isConnected: false, perform: {})
+let deletion = ProfileForm.Deletion(name: "Office", isInUse: false, keychainContents: .password, perform: {})
 
 let panes: [(String, CGSize, AnyView)] = [
   ("general", CGSize(width: 540, height: 300), AnyView(GeneralPane(helper: .installed, opensAtLogin: true))),

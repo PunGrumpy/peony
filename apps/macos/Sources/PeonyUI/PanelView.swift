@@ -268,6 +268,8 @@ private struct RouteRow: View {
         Spacer(minLength: 8)
         trailing
       }
+      .opacity(isUnavailable ? 0.5 : 1)
+      .animation(reduceMotion ? nil : Motion.standard, value: isUnavailable)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
       .background {
@@ -280,7 +282,7 @@ private struct RouteRow: View {
         } else {
           // Hover is seen dozens of times a day, so it's the faintest change that still reads.
           WellRow.shape
-            .fill(Brand.ink.opacity(hovering ? 0.04 : 0))
+            .fill(Brand.ink.opacity(hovering && !isUnavailable ? 0.04 : 0))
             .animation(Motion.hover, value: hovering)
         }
       }
@@ -295,6 +297,9 @@ private struct RouteRow: View {
   }
 
   private var isActive: Bool { state.wantsOn }
+
+  /// The panel is busy with another row, so this one can't be picked until it's done.
+  private var isUnavailable: Bool { locked && !isActive && !isNext && state == .off }
 
   private var trailing: some View {
     ZStack(alignment: .trailing) {
@@ -326,9 +331,9 @@ private struct RouteRow: View {
     case .on: Tag(text: "Live", color: Brand.rose)
     case .connecting: Tag(text: "Joining", color: Brand.muted)
     case .disconnecting: Tag(text: "Leaving", color: Brand.muted)
-    case .failed: Tag(text: "Failed", color: Brand.warning)
+    case .failed(let failure): Tag(text: failure.wasConnected ? "Dropped" : "Failed", color: Brand.warning)
     case .off:
-      if let shortcut {
+      if let shortcut, !isUnavailable {
         Text("⌘\(shortcut)").font(Typeface.mono).foregroundStyle(Brand.muted)
       }
     }
@@ -340,7 +345,7 @@ private struct RouteRow: View {
     case .on(let address): "connected, \(address)"
     case .connecting: "connecting"
     case .disconnecting: "disconnecting"
-    case .failed: "failed"
+    case .failed(let failure): failure.wasConnected ? "dropped" : "failed"
     case .off: "off"
     }
   }
@@ -444,7 +449,7 @@ private struct Footer: View {
 
   var body: some View {
     HStack(spacing: 14) {
-      Button { actions.setOpensAtLogin(!opensAtLogin) } label: {
+      FooterButton { actions.setOpensAtLogin(!opensAtLogin) } label: {
         HStack(spacing: 7) {
           MiniSwitch(isOn: opensAtLogin)
           Text("Open at login")
@@ -453,19 +458,40 @@ private struct Footer: View {
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(opensAtLogin ? "On" : "Off")
       Spacer()
-      Button("Log", action: actions.showLog)
+      FooterButton(action: actions.showLog) { Text("Log") }
         .keyboardShortcut("l")
-      Button("Quit", action: actions.quit)
+      FooterButton(action: actions.quit) { Text("Quit") }
         .keyboardShortcut("q")
     }
     .buttonStyle(PressableStyle())
     .font(Typeface.caption)
-    .foregroundStyle(Brand.muted)
     .padding(.top, 12)
     // The rule runs edge to edge, so the footer reads as the panel's floor, not another section.
     .overlay(alignment: .top) {
       Rectangle().fill(Brand.hairline).frame(height: 1).padding(.horizontal, -14)
     }
+  }
+}
+
+/// A footer control that takes clicks well past its words, and darkens them under the pointer.
+private struct FooterButton<Label: View>: View {
+  let action: () -> Void
+  @ViewBuilder let label: Label
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      label
+        .foregroundStyle(hovering ? Brand.ink : Brand.muted)
+        .animation(Motion.hover, value: hovering)
+        // The padding grows the click area to at least 22 by 28 points; the negative padding
+        // below hands the space back, so the footer keeps its height.
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+    }
+    .onHover { hovering = $0 }
+    .padding(.horizontal, -6)
+    .padding(.vertical, -5)
   }
 }
 
@@ -478,6 +504,10 @@ private struct MiniSwitch: View {
     Capsule()
       .fill(isOn ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(Brand.ink.opacity(0.16)))
       .frame(width: 22, height: 13)
+      // The off fill is too faint to find on paper, so an edge marks the control.
+      .overlay {
+        Capsule().strokeBorder(Brand.muted, lineWidth: 1).opacity(isOn ? 0 : 1)
+      }
       .overlay(alignment: isOn ? .trailing : .leading) {
         Circle()
           .fill(.white)

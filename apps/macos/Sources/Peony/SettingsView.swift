@@ -210,7 +210,9 @@ private struct ProfileEditor: View {
       saveError: saveError,
       installTool: { Terminal.run(draft.type.tool.install) },
       deletion: ProfileForm.Deletion(
-        name: profile.name, isConnected: model.connection.profileID == profile.id,
+        name: profile.name,
+        isInUse: model.connection.profileID == profile.id && model.connection.state.wantsOn,
+        keychainContents: profile.keychainContents,
         perform: { model.delete(profile.id) }))
       .navigationTitle(profile.name)
       .navigationSubtitle(profile.kindTitle)
