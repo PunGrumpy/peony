@@ -18,7 +18,7 @@ The installed Peony holds the live VPN of whoever runs you. Some of those VPNs s
 ## Prove a change
 
 - To run the app, use `apps/macos/scripts/run.sh` (the same as `bun run dev --filter=@peony/macos`). It runs a debug build in its own home, `/tmp/peony-dev-<uid>`, and leaves the installed Peony running. Without `--filter`, `bun run dev` also starts the site.
-- To test a change to the core, run `bun run test`, or `packages/core/scripts/test.sh --filter <Suite>` for one suite. Every unit test lives in `packages/core`. The app and UI targets have no test target. If only `two stops join and interrupt once` in `TunnelProcessTests` fails, run the suite again, because it is flaky under load.
+- To test a change to the core, run `bun run test`, or `packages/core/scripts/test.sh --filter <Suite>` for one suite. Every unit test lives in `packages/core`. The app and UI targets have no test target.
 - To test a change to the app (`Connection.swift` and the rest of `apps/macos/Sources/Peony`), run `bun run e2e`. It drives a real connect, switch and disconnect through the debug app and `peony`, against stand-in Tailscale and NetBird clients in a temp home. It needs `jq`.
 - If you write your own driver, keep a temp home short, under `/tmp`, never `$TMPDIR`. The control socket path must stay under 104 bytes (`packages/core/Sources/PeonyCore/Control.swift`), and `run.sh` refuses a home over 56 bytes.
 - `CFFIXED_USER_HOME` moves the VPN list and the control socket, but not preferences. An unbundled debug binary keeps its `UserDefaults` in the real `~/Library/Preferences/<executable name>.plist`, so `e2e.sh` runs a copy named `PeonyE2E`.
