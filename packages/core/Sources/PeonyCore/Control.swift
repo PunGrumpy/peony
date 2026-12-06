@@ -220,8 +220,10 @@ public enum ControlOutcome: String, Equatable, Sendable, Codable {
 public enum ControlRefusal: Error, Equatable, Sendable {
   case noSuchVPN(query: String, vpns: [ControlSnapshot.VPN])
   case ambiguous(query: String, matches: [ControlSnapshot.VPN])
-  /// Nothing answered on the socket, or the app quit before it replied.
+  /// Nothing listens on the socket, or the app is going away and said so.
   case notRunning
+  /// The app took the connection and sent no reply in time, or closed it first.
+  case noReply
   case couldNotLaunch
   /// The app speaks another `Control.version`, usually because it was upgraded while running.
   case outdated(app: Int)
@@ -240,6 +242,8 @@ public enum ControlRefusal: Error, Equatable, Sendable {
       "\(matches.count) VPNs are named \"\(query)\". Use one's id from `peony list --json` instead."
     case .notRunning:
       "Peony isn't running. `peony connect` opens it."
+    case .noReply:
+      "Peony is running but didn't answer. Quit Peony and open it again."
     case .couldNotLaunch:
       "Peony didn't open, or didn't answer within 10 seconds."
     case .outdated:
@@ -269,7 +273,7 @@ public enum ControlReply: Equatable, Sendable {
     case .answered(.timedOut, _): 5
     case .answered(.interrupted, _): 6
     case .refused(.noSuchVPN), .refused(.ambiguous): 4
-    case .refused(.notRunning), .refused(.couldNotLaunch), .refused(.outdated), .refused(.blocked), .refused(.pathTooLong), .refused(.disabled): 3
+    case .refused(.notRunning), .refused(.noReply), .refused(.couldNotLaunch), .refused(.outdated), .refused(.blocked), .refused(.pathTooLong), .refused(.disabled): 3
     }
   }
 }
@@ -434,7 +438,7 @@ extension ControlReply: Codable {
 
 extension ControlRefusal: Codable {
   private enum CodingKeys: String, CodingKey { case code, message, query, vpns, app, path }
-  private enum Code: String, Codable { case noSuchVPN, ambiguous, notRunning, couldNotLaunch, outdated, blocked, pathTooLong, disabled }
+  private enum Code: String, Codable { case noSuchVPN, ambiguous, notRunning, noReply, couldNotLaunch, outdated, blocked, pathTooLong, disabled }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -444,6 +448,7 @@ extension ControlRefusal: Codable {
     case .ambiguous:
       self = .ambiguous(query: try container.decode(String.self, forKey: .query), matches: try container.decode([ControlSnapshot.VPN].self, forKey: .vpns))
     case .notRunning: self = .notRunning
+    case .noReply: self = .noReply
     case .couldNotLaunch: self = .couldNotLaunch
     case .outdated: self = .outdated(app: try container.decode(Int.self, forKey: .app))
     case .blocked: self = .blocked(path: try container.decode(String.self, forKey: .path))
@@ -466,6 +471,8 @@ extension ControlRefusal: Codable {
       try container.encode(matches, forKey: .vpns)
     case .notRunning:
       try container.encode(Code.notRunning, forKey: .code)
+    case .noReply:
+      try container.encode(Code.noReply, forKey: .code)
     case .couldNotLaunch:
       try container.encode(Code.couldNotLaunch, forKey: .code)
     case .outdated(let app):

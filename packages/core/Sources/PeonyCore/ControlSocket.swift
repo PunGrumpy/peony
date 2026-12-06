@@ -57,9 +57,9 @@ public enum ControlSocket {
     return ControlListener(path: path, inode: info.st_ino, source: source)
   }
 
-  /// Sends one request and waits up to `timeout` for the reply. No answer, or the app quitting
-  /// before it replied, is `.notRunning`; a permission error is `.blocked`, which is what an agent
-  /// sandbox that forbids Unix sockets looks like.
+  /// Sends one request and waits up to `timeout` for the reply. Nobody to connect to is `.notRunning`;
+  /// an app that took the connection and sent no reply in time, or closed it first, is `.noReply`; a
+  /// permission error is `.blocked`, which is what an agent sandbox that forbids Unix sockets looks like.
   public static func send(_ request: ControlRequest, to path: String, timeout: Duration) async -> ControlReply {
     // Blocking reads stay off Swift's cooperative threads, which the app's own handlers need.
     await withCheckedContinuation { done in
@@ -78,7 +78,7 @@ public enum ControlSocket {
     defer { close(fd) }
     guard let data = try? Control.line(request), write(data, to: fd),
           let line = readLine(from: fd, limit: replyLimit, within: timeout)
-    else { return .refused(.notRunning) }
+    else { return .refused(.noReply) }
     guard let reply = try? JSONDecoder().decode(ControlReply.self, from: line) else {
       return .refused(.outdated(app: Control.version(of: line) ?? 0))
     }
