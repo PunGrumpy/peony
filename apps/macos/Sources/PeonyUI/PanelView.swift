@@ -326,7 +326,7 @@ private struct RouteRow: View {
     case .on: Tag(text: "Live", color: Brand.rose)
     case .connecting: Tag(text: "Joining", color: Brand.muted)
     case .disconnecting: Tag(text: "Leaving", color: Brand.muted)
-    case .failed: Tag(text: "Failed", color: Brand.warning)
+    case .failed(let failure): Tag(text: failure.wasConnected ? "Dropped" : "Failed", color: Brand.warning)
     case .off:
       if let shortcut {
         Text("⌘\(shortcut)").font(Typeface.mono).foregroundStyle(Brand.muted)
@@ -340,7 +340,7 @@ private struct RouteRow: View {
     case .on(let address): "connected, \(address)"
     case .connecting: "connecting"
     case .disconnecting: "disconnecting"
-    case .failed: "failed"
+    case .failed(let failure): failure.wasConnected ? "dropped" : "failed"
     case .off: "off"
     }
   }
