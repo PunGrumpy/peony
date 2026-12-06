@@ -60,7 +60,10 @@ dir="${0%/*}"
 echo "tailscale $*" >> "$dir/calls.log"
 state="$dir/tailscale.state"
 case "$*" in
-  "status --json") printf '{"BackendState":"%s","Self":{"TailscaleIPs":["100.64.0.1"]}}\n' "$(cat "$state")" ;;
+  "status --json")
+    # While tailscale.hang exists, status waits like a client whose service is wedged.
+    [[ -e "$dir/tailscale.hang" ]] && sleep 30
+    printf '{"BackendState":"%s","Self":{"TailscaleIPs":["100.64.0.1"]}}\n' "$(cat "$state")" ;;
   "up")
     [[ -e "$dir/tailscale.slow" ]] && sleep 2
     echo Running > "$state" ;;
@@ -221,6 +224,20 @@ check "disconnect turns NetBird off" disconnected
 drive connect Nope
 check "an unknown name exits 4" reply 4
 
+# Tailscale's status never answers. The connect must fail on its own, well before the reply's 20 s timeout.
+touch "$tools/tailscale.hang"
+started=$SECONDS
+drive connect Alpha --timeout 20
+elapsed=$((SECONDS - started))
+rm -f "$tools/tailscale.hang"
+failed_quickly() {
+  reply 1 '.tunnel.state == "failed"' && (( elapsed < 12 ))
+}
+check "a Tailscale status that never answers fails the connect within 12 s" failed_quickly
+
+drive disconnect
+check "disconnect after the unanswered status leaves the tunnel off" reply 0 '.tunnel.state == "off"'
+
 # NetBird is held on a sign-in and Tailscale is slow, so NetBird's `up` returns while Alpha is still connecting.
 # Both clients start directly, not through `peony`: through the function $! would be a subshell, and killing it leaves peony-cli running.
 touch "$tools/netbird.hold" "$tools/tailscale.slow"
@@ -274,7 +291,7 @@ check "disconnect after the late NetBird returned turns everything off" \
   reply 0 '.tunnel.state == "off"'
 
 if (( failures > 0 )); then
-  echo "e2e: $failures of 11 checks failed. The stand-ins were called with:" >&2
+  echo "e2e: $failures of 13 checks failed. The stand-ins were called with:" >&2
   sed 's/^/     /' "$tools/calls.log" >&2
   exit 1
 fi
