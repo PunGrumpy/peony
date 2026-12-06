@@ -110,14 +110,22 @@ struct TunnelProcessTests {
   }
 
   @Test func `two stops join and interrupt once`() async throws {
+    // Stays up for a second after the first interrupt, so a second one would be counted.
+    // Two interrupts sent at once can merge into one, so the second stop comes after the first landed.
     let run = try Run(script: """
-      trap 'kill $! 2>/dev/null; echo x >> "$COUNT"; exit 3' INT
-      \(Run.idle)
+      trap 'kill $! 2>/dev/null; echo x >> "$COUNT"; echo interrupted; hit=1' INT
+      trap 'kill $! 2>/dev/null; exit 0' TERM
+      echo "pid $$"
+      echo ready
+      until [ -n "$hit" ]; do sleep 0.2 & wait $!; done
+      sleep 1 & wait $!
+      exit 3
       """)
     defer { run.cleanUp() }
     try await run.waitUntilReady()
 
     async let first = run.process.stop(.plain)
+    try await run.recorder.wait { $0.lines.contains("interrupted") }
     async let second = run.process.stop(.plain)
     let endings = await [first, second]
 
@@ -136,12 +144,14 @@ struct TunnelProcessTests {
 
 /// A `/bin/sh` script run as a client. Scripts set their traps before they print the ready line,
 /// so a signal sent after the wait can't arrive too early. `idle` blocks in `wait` so traps run at once.
+/// A signal that lands after `ready` but before `wait` blocks is held by bash 3.2 until the `sleep`
+/// ends, so each `sleep` is short: a long one outlasts `stop`'s limit and the client is abandoned.
 private struct Run {
   static let idle = """
     trap 'kill $! 2>/dev/null; exit 0' TERM
     echo "pid $$"
     echo ready
-    while :; do sleep 31 & wait $!; done
+    while :; do sleep 0.2 & wait $!; done
     """
 
   let process: TunnelProcess
