@@ -449,7 +449,7 @@ private struct Footer: View {
 
   var body: some View {
     HStack(spacing: 14) {
-      Button { actions.setOpensAtLogin(!opensAtLogin) } label: {
+      FooterButton { actions.setOpensAtLogin(!opensAtLogin) } label: {
         HStack(spacing: 7) {
           MiniSwitch(isOn: opensAtLogin)
           Text("Open at login")
@@ -458,19 +458,40 @@ private struct Footer: View {
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(opensAtLogin ? "On" : "Off")
       Spacer()
-      Button("Log", action: actions.showLog)
+      FooterButton(action: actions.showLog) { Text("Log") }
         .keyboardShortcut("l")
-      Button("Quit", action: actions.quit)
+      FooterButton(action: actions.quit) { Text("Quit") }
         .keyboardShortcut("q")
     }
     .buttonStyle(PressableStyle())
     .font(Typeface.caption)
-    .foregroundStyle(Brand.muted)
     .padding(.top, 12)
     // The rule runs edge to edge, so the footer reads as the panel's floor, not another section.
     .overlay(alignment: .top) {
       Rectangle().fill(Brand.hairline).frame(height: 1).padding(.horizontal, -14)
     }
+  }
+}
+
+/// A footer control that takes clicks well past its words, and darkens them under the pointer.
+private struct FooterButton<Label: View>: View {
+  let action: () -> Void
+  @ViewBuilder let label: Label
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      label
+        .foregroundStyle(hovering ? Brand.ink : Brand.muted)
+        .animation(Motion.hover, value: hovering)
+        // The padding grows the click area to at least 22 by 28 points; the negative padding
+        // below hands the space back, so the footer keeps its height.
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+    }
+    .onHover { hovering = $0 }
+    .padding(.horizontal, -6)
+    .padding(.vertical, -5)
   }
 }
 
@@ -483,6 +504,10 @@ private struct MiniSwitch: View {
     Capsule()
       .fill(isOn ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(Brand.ink.opacity(0.16)))
       .frame(width: 22, height: 13)
+      // The off fill is too faint to find on paper, so an edge marks the control.
+      .overlay {
+        Capsule().strokeBorder(Brand.muted, lineWidth: 1).opacity(isOn ? 0 : 1)
+      }
       .overlay(alignment: isOn ? .trailing : .leading) {
         Circle()
           .fill(.white)
