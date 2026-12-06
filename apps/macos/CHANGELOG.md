@@ -1,5 +1,17 @@
 # @peony/macos
 
+## 0.4.1
+
+### Patch Changes
+
+- 6839e3c: Peony no longer waits forever on a Tailscale or NetBird whose service has stopped answering. After five seconds it moves on, so `peony` and the shortcuts work at launch and a Tailscale connect fails with a message instead of staying on Connecting.
+- dafee15: The Delete VPN confirmation says a VPN is in use only while it is on or connecting, and names what Peony removes from the Keychain for that kind of VPN, if anything.
+- 756fad0: When a working VPN drops, its row in the panel says Dropped instead of Failed.
+- 228169d: Log, Quit and Open at login take clicks in a bigger area and darken under the pointer, and the Open at login switch has an edge you can see when it is off.
+- d268040: While Peony connects or switches, the VPNs you can't pick yet are dimmed and hide their shortcut.
+- 4c02217: The log window's empty text fits every kind of VPN, and a Copy All button puts the whole log on the clipboard.
+- dd273c2: When Peony is running but stuck, `peony` says it isn't answering and to quit and reopen it, instead of saying it isn't running. `peony connect` and `peony disconnect` no longer open the app again or send the request a second time.
+
 ## 0.4.0
 
 ### Minor Changes
