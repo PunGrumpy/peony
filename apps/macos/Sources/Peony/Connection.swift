@@ -216,7 +216,7 @@ final class Connection {
     let snapshot = InterfaceSnapshot.current()
 
     func running(_ name: String) async -> Bool {
-      (try? await Command.run("/usr/bin/pgrep", "-x", name))?.succeeded == true
+      (try? await Command.run("/usr/bin/pgrep", arguments: ["-x", name], timeout: Daemon.answerTimeout))?.succeeded == true
     }
 
     if await running("openfortivpn"), let address = snapshot.fortiAddress {

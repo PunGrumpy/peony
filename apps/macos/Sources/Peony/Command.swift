@@ -13,10 +13,19 @@ nonisolated enum Command {
     try await run(executable, arguments: arguments)
   }
 
+  /// A command still running at its deadline. It has been sent SIGTERM.
+  struct TimedOut: Error {}
+
   /// Waits on the process and its output asynchronously, so a slow command never holds
   /// a thread of the concurrency pool, and a chatty one can't fill the pipe and deadlock.
+  ///
+  /// At the timeout the process is terminated and `TimedOut` thrown without waiting for the
+  /// output to close, because a child it started can hold the pipe open long after it's gone.
+  /// Commands that may rightly take minutes, such as a sign-in or the root helper, pass none.
   @concurrent
-  static func run(_ executable: String, arguments: [String], input: Data? = nil) async throws -> Result {
+  static func run(
+    _ executable: String, arguments: [String], input: Data? = nil, timeout: Duration? = nil
+  ) async throws -> Result {
     let process = Process()
     process.executableURL = URL(filePath: executable)
     process.arguments = arguments
@@ -37,10 +46,29 @@ nonisolated enum Command {
       stdin.fileHandleForWriting.write(input)
       try? stdin.fileHandleForWriting.close()
     }
-    var output = Data()
-    for try await byte in pipe.fileHandleForReading.bytes { output.append(byte) }
-    var status: Int32 = -1
-    for await code in exit { status = code }
-    return Result(status: status, output: output)
+    let finish: @Sendable () async throws -> Result = {
+      var output = Data()
+      for try await byte in pipe.fileHandleForReading.bytes { output.append(byte) }
+      var status: Int32 = -1
+      for await code in exit { status = code }
+      return Result(status: status, output: output)
+    }
+    guard let timeout else { return try await finish() }
+
+    // The deadline races the whole wait, so a command that closes its output but never exits times out too.
+    return try await withThrowingTaskGroup(of: Result?.self) { group in
+      group.addTask { try await finish() }
+      group.addTask {
+        try await Task.sleep(for: timeout)
+        return nil
+      }
+      defer { group.cancelAll() }
+      if let result = try await group.next() ?? nil { return result }
+      // The termination handler still runs when it exits, so Foundation reaps it.
+      process.terminate()
+      // Cancelling doesn't end a read that's waiting on a pipe a grandchild holds open. Closing does.
+      try? pipe.fileHandleForReading.close()
+      throw TimedOut()
+    }
   }
 }
