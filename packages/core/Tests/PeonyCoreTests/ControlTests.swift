@@ -151,7 +151,7 @@ struct ControlTests {
 
     for refusal: ControlRefusal in [
       .ambiguous(query: "office", matches: [Self.office, Self.office]), .notRunning, .couldNotLaunch,
-      .outdated(app: 2), .blocked(path: "/tmp/control.sock"), .pathTooLong,
+      .outdated(app: 2), .blocked(path: "/tmp/control.sock"), .pathTooLong, .noReply,
     ] {
       #expect(try decode(ControlReply.self, try line(.refused(refusal))) == .refused(refusal))
     }
@@ -351,6 +351,7 @@ struct ControlTests {
       (.refused(.noSuchVPN(query: "x", vpns: [])), 4),
       (.refused(.ambiguous(query: "x", matches: [])), 4),
       (.refused(.notRunning), 3),
+      (.refused(.noReply), 3),
       (.refused(.couldNotLaunch), 3),
       (.refused(.outdated(app: 2)), 3),
       (.refused(.blocked(path: "/x")), 3),
@@ -368,6 +369,12 @@ struct ControlTests {
   @Test func `the socket sits next to the profiles, unless the path is too long for a socket`() {
     #expect(Control.socketPath(home: URL(filePath: "/Users/alex")) == "/Users/alex/Library/Application Support/Peony/control.sock")
     #expect(Control.socketPath(home: URL(filePath: "/Users/" + String(repeating: "a", count: 120))) == nil)
+  }
+
+  @Test func `a peony in a redirected home never opens the app, which would be the installed one`() {
+    #expect(Control.launchedAppCanAnswer(environment: [:]))
+    #expect(Control.launchedAppCanAnswer(environment: ["HOME": "/Users/alex"]))
+    #expect(!Control.launchedAppCanAnswer(environment: ["CFFIXED_USER_HOME": "/tmp/peony-e2e.abc123"]))
   }
 }
 
@@ -473,7 +480,7 @@ struct ControlSocketTests {
     #expect(await ControlSocket.send(.status, to: path, timeout: .seconds(1)) == .refused(.pathTooLong))
   }
 
-  @Test func `an app that never answers times out as not running`() async throws {
+  @Test func `an app that never answers is reported as not answering`() async throws {
     let path = try temporaryPath()
     let listener = try ControlSocket.serve(at: path) { _ in
       try? await Task.sleep(for: .seconds(30))
@@ -481,8 +488,28 @@ struct ControlSocketTests {
     }
     defer { listener.close() }
     let start = ContinuousClock.now
-    #expect(await ControlSocket.send(.status, to: path, timeout: .milliseconds(200)) == .refused(.notRunning))
+    #expect(await ControlSocket.send(.status, to: path, timeout: .milliseconds(200)) == .refused(.noReply))
     #expect(ContinuousClock.now - start < .seconds(1))
+  }
+
+  @Test func `an app that takes the connection and closes it without a reply isn't answering`() async throws {
+    let path = try temporaryPath()
+    // A raw listener, because the real server always replies to a valid request.
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    defer { close(fd) }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
+    let bound = withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+    }
+    #expect(bound == 0)
+    #expect(listen(fd, 1) == 0)
+    DispatchQueue.global().async {
+      let client = accept(fd, nil, nil)
+      if client >= 0 { close(client) }
+    }
+    #expect(await ControlSocket.send(.status, to: path, timeout: .seconds(2)) == .refused(.noReply))
   }
 
   @Test func `garbage, an overlong line and a silent client are closed without reaching the app`() async throws {

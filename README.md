@@ -81,7 +81,7 @@ Add `--json` for one JSON object on stdout, the same shape for every command, an
 | 0 | Done: connected, disconnected, or status answered |
 | 1 | The VPN failed. `.tunnel.failure` says why, and `.fix.command` holds an install command when one would fix it |
 | 2 | Usage error |
-| 3 | Peony isn't available: not running (for `list` and `status`), didn't open, a different version, or a sandbox blocked the socket |
+| 3 | Peony isn't available: not running (for `list` and `status`), running but not answering, didn't open, a different version, or a sandbox blocked the socket |
 | 4 | No VPN by that name, or more than one |
 | 5 | Timed out while the tunnel was still changing. `.tunnel.signingIn` is true when a browser sign-in is waiting on you |
 | 6 | Interrupted: someone else connected or disconnected, or the sign-in window was closed |
