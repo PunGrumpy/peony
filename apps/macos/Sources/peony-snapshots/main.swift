@@ -231,7 +231,7 @@ var newWireGuard = ProfileDraft()
 newWireGuard.type = .wireGuard
 newWireGuard.name = "Home"
 newWireGuard.secret = "[Interface]\nPrivateKey = …\nPostUp = ./route.sh\n\n[Peer]\nPublicKey = …\n"
-let deletion = ProfileForm.Deletion(name: "Office", isConnected: false, perform: {})
+let deletion = ProfileForm.Deletion(name: "Office", isInUse: false, keychainContents: .password, perform: {})
 
 let panes: [(String, CGSize, AnyView)] = [
   ("general", CGSize(width: 540, height: 300), AnyView(GeneralPane(helper: .installed, opensAtLogin: true))),
