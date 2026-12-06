@@ -2,14 +2,20 @@
 # Prints the newest macOS SDK whose SwiftUI works without Xcode's macro plugins.
 # Command Line Tools can ship an SDK where @State is a macro only Xcode can expand.
 # The answer is kept in .build/sdk-path until an SDK entry or the compiler changes.
+# To make it probe again, delete apps/macos/.build/sdk-path.
 set -euo pipefail
 sdks="$(dirname "$(xcrun --show-sdk-path)")"
-swiftc="$(xcrun --find swiftc)"
-# swiftc is a link to swift-frontend, so its target's time is part of the key too.
-key="$(stat -f '%N %m' "$sdks"/MacOSX*.sdk "$swiftc"; stat -L -f '%m' "$swiftc")"
+# The key is the SDK entries and both compilers: the one xcrun finds and the one on
+# PATH that runs the probe, with the files they link to. /usr/bin/stat, because
+# GNU stat reads -f differently. If the key can't be built, there is no cache.
+key="$({
+  xc="$(xcrun --find swiftc)" && sc="$(command -v swiftc)" &&
+    /usr/bin/stat -f '%N %m' "$sdks"/MacOSX*.sdk "$xc" "$sc" &&
+    /usr/bin/stat -L -f '%m' "$xc" "$sc"
+} 2>/dev/null)" || key=""
 cache="$(dirname "$0")/../.build/sdk-path"
 
-if [[ -f "$cache" ]]; then
+if [[ -n "$key" && -f "$cache" ]]; then
   stored="$(cat "$cache" 2>/dev/null || true)"
   path="${stored##*$'\n'}"
   if [[ "${stored%$'\n'*}" == "$key" && -d "$path" ]]; then echo "$path"; exit 0; fi
@@ -24,7 +30,7 @@ for sdk in $(ls -d "$sdks"/MacOSX[0-9]*.sdk | sort -rV); do
   if swiftc -sdk "$sdk" -typecheck "$probe" 2>/dev/null; then
     echo "$sdk"
     # The cache is only a shortcut: if it can't be written, the next run probes again.
-    {
+    [[ -n "$key" ]] && {
       mkdir -p "$(dirname "$cache")" &&
         tmp="$(mktemp "$cache.XXXXXX")" &&
         printf '%s\n%s\n' "$key" "$sdk" > "$tmp" &&
