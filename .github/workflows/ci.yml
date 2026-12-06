@@ -84,3 +84,5 @@ jobs:
       - run: bunx turbo run test build --filter=@peony/core --filter=@peony/macos
       # Its own step: in the line above, turbo would run it beside the build, in the same apps/macos/.build.
       - run: bunx turbo run contrast --filter=@peony/macos
+      - run: bunx turbo run e2e --filter=@peony/macos
+        timeout-minutes: 10
