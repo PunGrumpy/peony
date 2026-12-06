@@ -56,6 +56,22 @@ struct ProfileTests {
     #expect(throws: DecodingError.self) { try JSONDecoder().decode(Profile.Forti.self, from: Data(broken.utf8)) }
   }
 
+  @Test func `each kind of VPN keeps what it needs in the Keychain`() {
+    let cases: [(Profile.Kind, Profile.KeychainContents)] = [
+      (.forti(.init(host: "vpn.example.com", login: .password(username: "alex"))), .password),
+      (.forti(.init(host: "vpn.example.com", login: .browser)), .nothing),
+      (.openConnect(.init(server: "vpn.example.com", username: "alex")), .password),
+      (.wireGuard(.init()), .configuration),
+      (.openVPN(.init(server: "vpn.example.com")), .configuration),
+      (.openVPN(.init(username: "alex", server: "vpn.example.com")), .configurationAndPassword),
+      (.netBird(.init()), .nothing),
+      (.tailscale, .nothing),
+    ]
+    for (kind, contents) in cases {
+      #expect(Profile(name: "VPN", kind: kind).keychainContents == contents, "\(kind)")
+    }
+  }
+
   /// Set PEONY_PROFILES_COPY to a copy of a real profiles.json to prove it still decodes.
   @Test(.enabled(if: ProcessInfo.processInfo.environment["PEONY_PROFILES_COPY"] != nil))
   func `a real profiles file still decodes`() throws {
