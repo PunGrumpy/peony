@@ -18,7 +18,8 @@ func send(_ request: ControlRequest) async -> ControlReply {
   while ContinuousClock.now < deadline {
     try? await Task.sleep(for: .milliseconds(250))
     switch await ControlSocket.send(.status, to: path, timeout: .seconds(2)) {
-    case .refused(.notRunning): continue
+    // A freshly opened app may take the connection before it can answer.
+    case .refused(.notRunning), .refused(.noReply): continue
     case .answered: return await ControlSocket.send(request, to: path, timeout: timeout)
     case let other: return other
     }
