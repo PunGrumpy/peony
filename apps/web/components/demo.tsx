@@ -84,11 +84,11 @@ interface Tunnel {
   resumed: boolean;
 }
 
-const CONNECT_MS = 1600;
-const DISCONNECT_MS = 650;
+const CONNECT_MS = 650;
+const DISCONNECT_MS = 300;
 // The first host answers after this long, the rest a beat apart.
-const CHECK_MS = 500;
-const CHECK_STAGGER_MS = 350;
+const CHECK_MS = 200;
+const CHECK_STAGGER_MS = 150;
 const RESUMED_MS = 754_000;
 
 const clock = (ms: number) => {
@@ -149,22 +149,11 @@ const useTunnel = () => {
   return { ...tunnel, busy, connect, disconnect };
 };
 
-const Tag = ({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) => (
-  <span
-    className={cn(
-      "blur-in font-mono text-[10px] font-medium tracking-[0.08em] uppercase",
-      className
-    )}
-  >
-    {children}
-  </span>
-);
+const statusLabels = {
+  connecting: "Joining",
+  disconnecting: "Leaving",
+  next: "Next",
+};
 
 const SectionLabel = ({
   children,
@@ -173,12 +162,7 @@ const SectionLabel = ({
   children: ReactNode;
   className?: string;
 }) => (
-  <p
-    className={cn(
-      "text-gray-700 font-mono text-[10px] font-medium tracking-[0.08em] uppercase",
-      className
-    )}
-  >
+  <p className={cn("text-gray-900 text-[11.5px] font-semibold", className)}>
     {children}
   </p>
 );
@@ -214,15 +198,15 @@ const Uptime = ({ from }: { from: number }) => {
   }, [from]);
 
   return (
-    <span role="timer" className="text-gray-700">
+    <span role="timer" className="text-gray-900">
       {clock(elapsed)}
     </span>
   );
 };
 
 const MenuBar = ({ name, phase }: { name: string; phase: Phase }) => (
-  <div className="relative z-2 flex h-7 items-center justify-end gap-4 bg-black/25 px-4 text-[13px] font-medium text-white backdrop-blur-md transparency-reduce:bg-black/60 transparency-reduce:backdrop-blur-none">
-    <span className="flex items-center gap-1.5">
+  <div className="flex h-8 items-center justify-end gap-4 bg-white/40 px-5 text-[13px] font-medium text-[#351623] backdrop-blur-md transparency-reduce:bg-white transparency-reduce:backdrop-blur-none">
+    <span className="flex items-center gap-1.5 rounded-md bg-black/10 px-2 py-0.5">
       <Mark
         filled={phase === "on" ? 2 : phase === "connecting" ? 1 : 0}
         className={cn("size-4", { bloom: phase === "connecting" })}
@@ -243,37 +227,35 @@ const headlines: Record<Phase, (name: string) => string> = {
 
 const Hero = ({
   disconnect,
+  next,
   phase,
   resumed,
   route,
 }: {
   disconnect: () => void;
+  next?: Route;
   phase: Phase;
   resumed: boolean;
   route?: Route;
 }) => {
-  const headline = headlines[phase](route?.name ?? "VPN");
+  const headline = next
+    ? `Switching to ${next.name}`
+    : headlines[phase](route?.name ?? "VPN");
   return (
     <div className="mb-3.5">
       {/* Only the headline is announced. The timer beside it changes every second. */}
       <div aria-live="polite">
-        <p
-          key={headline}
-          className="blur-in font-serif text-[21px] leading-[1.2] font-medium tracking-[-0.035em]"
-        >
+        <p className="text-[18px] leading-[1.2] font-semibold tracking-[-0.035em]">
           {headline}
         </p>
       </div>
-      <div
-        key={phase}
-        className="blur-in mt-[5px] flex min-h-[26px] items-center gap-2.5"
-      >
+      <div className="mt-1 flex min-h-[26px] items-center gap-1.5">
         {phase === "on" && route && (
           <>
-            <span className="flex flex-1 items-center gap-1.5 font-mono text-[11.5px] tabular-nums">
+            <span className="flex flex-1 items-center gap-1.5 tabular-nums">
               <LiveDot />
               {route.address}
-              <span className="text-gray-700">·</span>
+              <span className="text-gray-900">·</span>
               <Uptime from={resumed ? RESUMED_MS : 0} />
             </span>
             <Pill onClick={disconnect}>Disconnect</Pill>
@@ -281,19 +263,19 @@ const Hero = ({
         )}
         {phase === "connecting" && (
           <>
-            <span className="text-gray-700 flex-1">
-              Signing in and setting up routes.
+            <span className="text-gray-900 flex-1">
+              Setting up the connection…
             </span>
             <Pill onClick={disconnect}>Cancel</Pill>
           </>
         )}
         {phase === "disconnecting" && (
-          <span className="text-gray-700">Removing routes and DNS.</span>
+          <span className="text-gray-900">
+            Disconnecting from {route?.name}…
+          </span>
         )}
         {phase === "off" && (
-          <span className="text-gray-700">
-            Pick a route. Only one runs at a time.
-          </span>
+          <span className="text-gray-900">Choose a VPN to connect.</span>
         )}
       </div>
     </div>
@@ -301,13 +283,14 @@ const Hero = ({
 };
 
 const RouteCard = ({
+  isNext,
   locked,
   onConnect,
   phase,
   route,
   shortcut,
 }: {
-  // Nothing can be picked while a tunnel is coming up or going down.
+  isNext: boolean;
   locked: boolean;
   onConnect: () => void;
   // This route's own state: "off" unless it is the active one.
@@ -316,24 +299,24 @@ const RouteCard = ({
   shortcut: number;
 }) => {
   const raised = phase === "on" || phase === "connecting";
+  const status = isNext ? "next" : phase;
+  const disabled = locked || phase === "on";
   return (
     <button
       type="button"
       onClick={onConnect}
-      aria-disabled={locked || phase === "on"}
-      aria-label={`${route.name}, ${phase}`}
+      disabled={disabled}
+      aria-label={`${route.name}, ${status}`}
       className={cn(
-        "press flex items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left transition-[background-color,box-shadow,transform] duration-[180ms] ease-out",
-        raised
-          ? "bg-background-100 shadow-[0_3px_10px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--color-gray-alpha-300)]"
-          : "bg-gray-200",
-        { "hover:bg-gray-300": !raised && !locked },
-        { "cursor-default active:scale-100": locked || raised }
+        "flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left",
+        (raised || isNext) && "bg-background-100 shadow-xs",
+        locked && status === "off" && "opacity-50",
+        !disabled && "press hover:bg-gray-alpha-300"
       )}
     >
       <span
         className={cn(
-          "grid size-[26px] shrink-0 place-items-center rounded-[7px] transition-colors duration-[180ms] ease-out",
+          "grid size-[30px] shrink-0 place-items-center rounded-full",
           raised ? "bg-rose-700 text-white" : "bg-gray-alpha-300 text-gray-900"
         )}
       >
@@ -341,23 +324,18 @@ const RouteCard = ({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="truncate font-medium">{route.name}</span>
-        <span className="text-gray-700 truncate font-mono text-[11.5px]">
+        <span className="text-gray-900 truncate text-[11.5px]">
           {route.endpoint}
         </span>
       </span>
-      {phase === "on" && <Tag className="text-rose-700">Live</Tag>}
-      {phase === "connecting" && <Tag className="text-gray-700">Joining</Tag>}
-      {phase === "disconnecting" && (
-        <Tag className="text-gray-700">Leaving</Tag>
-      )}
-      {phase === "off" && (
-        <span
-          aria-hidden="true"
-          className="text-gray-600 font-mono text-[11.5px]"
-        >
-          ⌘{shortcut}
-        </span>
-      )}
+      <span
+        aria-hidden="true"
+        className="text-gray-900 text-[11.5px] font-medium"
+      >
+        {status === "on" && <CheckIcon className="text-rose-900 size-4" />}
+        {status === "off" && !locked && `⌘${shortcut}`}
+        {status !== "on" && status !== "off" && statusLabels[status]}
+      </span>
     </button>
   );
 };
@@ -365,13 +343,13 @@ const RouteCard = ({
 const AddCard = () => (
   <div
     aria-hidden="true"
-    className="text-gray-700 border-gray-alpha-400 flex items-center gap-2.5 rounded-[10px] border border-dashed px-2 py-[5px]"
+    className="text-gray-900 border-gray-alpha-400 mt-0.5 flex items-center gap-2.5 border-t px-2 py-1.5"
   >
-    <span className="grid h-[22px] w-[26px] place-items-center">
+    <span className="grid h-5 w-[30px] place-items-center">
       <PlusIcon className="size-3" />
     </span>
     <span className="flex-1">Add VPN</span>
-    <span className="text-gray-600 font-mono text-[11.5px]">⌘N</span>
+    <span className="text-[11.5px]">⌘N</span>
   </div>
 );
 
@@ -401,16 +379,16 @@ const Destinations = ({
 
   return (
     <div className="blur-in">
-      <SectionLabel className="mt-3.5 mb-0.5">Reachable</SectionLabel>
-      <ul className="font-mono text-[11.5px] tabular-nums">
+      <SectionLabel className="mt-3.5 mb-1.5">Host checks</SectionLabel>
+      <ul className="bg-gray-alpha-200 divide-gray-alpha-300 divide-y rounded-xl px-3 py-1 text-[11.5px] tabular-nums">
         {route.destinations.map((destination, index) => (
           <li
             key={destination.host}
-            className="flex justify-between gap-3 py-[3px]"
+            className="flex justify-between gap-3 py-1.5"
           >
             <span className="truncate">{destination.host}</span>
             {index >= answered && (
-              <span className="text-gray-700">checking…</span>
+              <span className="text-gray-900">checking…</span>
             )}
             {index < answered && destination.ms !== null && (
               <span className="blur-in flex items-center gap-1.5">
@@ -431,7 +409,7 @@ const Destinations = ({
 const Footer = () => {
   const [opensAtLogin, setOpensAtLogin] = useState(true);
   return (
-    <div className="text-gray-700 mt-3.5 flex items-center gap-3.5 text-[11.5px]">
+    <div className="text-gray-900 border-gray-alpha-300 -mx-3.5 mt-3 flex items-center gap-3.5 border-t px-3.5 pt-3 text-[11.5px]">
       <button
         type="button"
         role="switch"
@@ -441,13 +419,16 @@ const Footer = () => {
       >
         <span
           className={cn(
-            "grid size-3 place-items-center rounded-full",
-            opensAtLogin
-              ? "bg-rose-700 text-white"
-              : "shadow-[inset_0_0_0_1px_var(--color-gray-700)]"
+            "flex h-[14px] w-6 rounded-full p-0.5",
+            opensAtLogin ? "bg-rose-700" : "bg-gray-700"
           )}
         >
-          {opensAtLogin && <CheckIcon className="size-2" />}
+          <span
+            className={cn(
+              "size-2.5 rounded-full bg-white shadow-sm motion-safe:transition-transform",
+              opensAtLogin && "translate-x-2.5"
+            )}
+          />
         </span>
         Open at login
       </button>
@@ -458,18 +439,23 @@ const Footer = () => {
 };
 
 export const Demo = () => {
-  const { active, busy, connect, disconnect, phase, resumed } = useTunnel();
+  const { active, busy, connect, disconnect, next, phase, resumed } =
+    useTunnel();
   const route = routes.find((item) => item.id === active);
+  const upcoming = routes.find((item) => item.id === next);
 
   return (
     <>
-      <MenuBar name={route?.name ?? "VPN"} phase={phase} />
+      <MenuBar
+        name={upcoming?.name ?? route?.name ?? "VPN"}
+        phase={upcoming ? "connecting" : phase}
+      />
 
-      <div className="relative z-2 flex flex-1 flex-col items-center px-6 pt-2 pb-10 lg:items-end lg:pr-12">
+      <div className="flex flex-1 flex-col items-center px-3 pt-2 pb-6 sm:items-end sm:pr-10">
         <div
           role="group"
-          aria-label="Peony’s panel, live. Pick a route to connect."
-          className="rise bg-background-200/90 text-gray-1000 outline-gray-alpha-400 w-[320px] max-w-full rounded-[14px] p-3.5 text-[13px] leading-[1.3] shadow-[0_1px_2px_rgb(0_0_0/0.1),0_24px_48px_-12px_rgb(0_0_0/0.35)] outline-1 -outline-offset-1 backdrop-blur-2xl backdrop-saturate-150 transparency-reduce:bg-background-200 transparency-reduce:backdrop-blur-none"
+          aria-label="Interactive demo. Choose a VPN to switch."
+          className="rise bg-background-200/90 text-gray-1000 outline-gray-alpha-400 w-[320px] max-w-full rounded-[20px] p-3.5 text-[13px] leading-[1.2] shadow-[0_1px_2px_rgb(0_0_0/0.1),0_24px_48px_-12px_rgb(0_0_0/0.35)] outline-1 -outline-offset-1 backdrop-blur-2xl backdrop-saturate-150 transparency-reduce:bg-background-200 transparency-reduce:backdrop-blur-none"
         >
           <div className="mb-3 flex items-center justify-between">
             <span className="flex items-center gap-[7px]">
@@ -479,25 +465,27 @@ export const Demo = () => {
                   { "text-rose-700": phase === "on" }
                 )}
               />
-              <span className="font-serif text-[17px] leading-none font-medium tracking-[-0.035em]">
+              <span className="text-[14px] font-semibold tracking-[-0.02em]">
                 Peony
               </span>
             </span>
-            <GearIcon className="text-gray-700 size-[15px]" />
+            <GearIcon className="text-gray-900 size-[15px]" />
           </div>
 
           <Hero
             disconnect={disconnect}
+            next={upcoming}
             phase={phase}
             resumed={resumed}
             route={route}
           />
 
-          <SectionLabel className="mb-1.5">Routes</SectionLabel>
-          <div className="flex flex-col gap-1">
+          <SectionLabel className="mb-1.5">VPNs</SectionLabel>
+          <div className="bg-gray-alpha-200 flex flex-col rounded-xl p-1">
             {routes.map((item, index) => (
               <RouteCard
                 key={item.id}
+                isNext={item.id === next}
                 locked={busy}
                 onConnect={() => connect(item.id)}
                 phase={item.id === active ? phase : "off"}
@@ -515,8 +503,8 @@ export const Demo = () => {
           <Footer />
         </div>
 
-        <p className="relative mt-5 w-[320px] max-w-full text-center text-[13px] text-white/75">
-          This one works. Pick a route to switch.
+        <p className="mt-auto w-[320px] max-w-full pt-4 text-center text-[13px] font-medium text-white">
+          Try it here. Pick a VPN to switch.
         </p>
       </div>
     </>

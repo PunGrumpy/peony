@@ -78,7 +78,7 @@ export const metadata: Metadata = {
 
 const RootLayout = ({ children }: LayoutProps<"/">) => (
   <html lang="en" className={fonts}>
-    <body className="flex min-h-dvh flex-col p-[5px]">{children}</body>
+    <body className="flex min-h-dvh flex-col">{children}</body>
   </html>
 );
 

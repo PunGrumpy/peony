@@ -22,19 +22,19 @@ const OpenVisual = () => (
       </span>
       <span className="tabular-nums">Mon 9:41</span>
     </div>
-    <div className={`${surface} mt-1.5 mr-3 w-[212px] max-w-[calc(100%-1.5rem)] p-3`}>
+    <div
+      className={`${surface} mt-1.5 mr-3 w-[212px] max-w-[calc(100%-1.5rem)] p-3`}
+    >
       <span className="flex items-center gap-1.5">
         <Mark className="size-3.5" />
-        <span className="font-serif text-[14px] leading-none font-medium tracking-[-0.035em]">
+        <span className="text-[14px] leading-none font-semibold tracking-[-0.035em]">
           Peony
         </span>
       </span>
-      <p className="mt-2.5 font-serif text-[17px] leading-[1.2] font-medium tracking-[-0.035em]">
+      <p className="mt-2.5 text-[17px] leading-[1.2] font-semibold tracking-[-0.035em]">
         Add your first VPN
       </p>
-      <p className="text-gray-700 mt-1">
-        Peony keeps one on at a time.
-      </p>
+      <p className="text-gray-700 mt-1">Peony keeps one on at a time.</p>
       <span className="bg-gray-1000 text-background-200 mt-2.5 inline-block rounded-full px-2.5 py-1 text-[11px] font-medium">
         Add VPN
       </span>
@@ -77,7 +77,7 @@ const RouteVisual = () => (
 const ConnectVisual = () => (
   <div className={`${surface} w-[236px] max-w-[calc(100%-1.5rem)] p-2`}>
     <div className="bg-background-100 flex items-center gap-2 rounded-[9px] px-2 py-1.5 shadow-[0_3px_10px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--color-gray-alpha-300)]">
-      <span className="bg-rose-700 grid size-6 shrink-0 place-items-center rounded-[6px] text-white">
+      <span className="bg-rose-700 grid size-6 shrink-0 place-items-center rounded-full text-white">
         <FortiIcon className="size-3" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -86,9 +86,7 @@ const ConnectVisual = () => (
           vpn.acme.co
         </span>
       </span>
-      <span className="text-rose-700 font-mono text-[9px] font-medium tracking-[0.08em]">
-        LIVE
-      </span>
+      <span className="text-rose-900 font-semibold">✓</span>
     </div>
     <div className="text-gray-700 border-gray-alpha-400 mt-1 flex items-center gap-2 rounded-[9px] border border-dashed px-2 py-1">
       <span className="grid size-6 place-items-center">
@@ -97,7 +95,7 @@ const ConnectVisual = () => (
       Add VPN
     </div>
     <div className="px-1 pt-2.5 pb-1">
-      <MonoLabel>Reachable</MonoLabel>
+      <MonoLabel>Host checks</MonoLabel>
       {[
         ["gitlab.acme.co", "23 ms"],
         ["10.11.219.9", "31 ms"],
@@ -128,13 +126,13 @@ const steps = [
   {
     art: "route",
     body: "Pick the kind, fill in what your admin gave you, and list a few hosts to check.",
-    title: "Describe the route.",
+    title: "Add your VPN.",
     top: false,
     visual: <RouteVisual />,
   },
   {
     art: "connect",
-    body: "Click it, or press ⌘1 to ⌘9. The first connection asks for an admin password once, to install the helper.",
+    body: "Click a VPN, or press ⌘1 to ⌘9. If the client needs a helper, approve it once.",
     title: "Connect.",
     top: false,
     visual: <ConnectVisual />,

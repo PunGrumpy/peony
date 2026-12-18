@@ -10,8 +10,13 @@ import liveDark from "../../macos/Design/snapshots/panel-live-dark.png";
 import liveLight from "../../macos/Design/snapshots/panel-live-light.png";
 import offDark from "../../macos/Design/snapshots/panel-off-dark.png";
 import offLight from "../../macos/Design/snapshots/panel-off-light.png";
+import signInDark from "../../macos/Design/snapshots/panel-sign-in-dark.png";
+import signInLight from "../../macos/Design/snapshots/panel-sign-in-light.png";
+import switchingDark from "../../macos/Design/snapshots/panel-switching-dark.png";
+import switchingLight from "../../macos/Design/snapshots/panel-switching-light.png";
 
-export type PanelName = "off" | "connecting" | "live" | "failed";
+export type PanelName =
+  "off" | "connecting" | "switching" | "signIn" | "live" | "failed";
 
 // Rendered by `bun run snapshots`, so the site shows the panel the app actually draws.
 const snapshots: Record<
@@ -34,9 +39,19 @@ const snapshots: Record<
     light: liveLight,
   },
   off: {
-    alt: "Peony's panel with four routes and nothing connected",
+    alt: "Peony's panel with four VPNs and nothing connected",
     dark: offDark,
     light: offLight,
+  },
+  signIn: {
+    alt: "NetBird asks for verification with a Sign In button",
+    dark: signInDark,
+    light: signInLight,
+  },
+  switching: {
+    alt: "Peony disconnects Work before connecting Lab",
+    dark: switchingDark,
+    light: switchingLight,
   },
 };
 

@@ -3,16 +3,17 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
-// The header, the two rails every page runs between, and the footer.
-// The rails run to the bottom of the window, so a short page keeps its frame and its footer stays down.
 export const SitePage = ({ children }: { children: ReactNode }) => (
   <>
+    <a href="#main" className="sr-only focus:not-sr-only focus:p-4">
+      Skip to content
+    </a>
     <SiteHeader />
-    <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col sm:px-6">
-      <div className="border-gray-400 flex flex-1 flex-col sm:border-x">
-        <main className="flex flex-1 flex-col">{children}</main>
-        <SiteFooter />
-      </div>
+    <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col">
+      <main id="main" className="flex flex-1 flex-col">
+        {children}
+      </main>
+      <SiteFooter />
     </div>
   </>
 );
