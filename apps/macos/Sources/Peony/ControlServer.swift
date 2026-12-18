@@ -147,12 +147,13 @@ extension ControlSnapshot.Tunnel {
       self = .on(vpn, address: address.isEmpty ? nil : address, since: since, hosts: hosts, timing: timing)
     case .failed(let failure):
       // The pin stays behind: trusting a server is only ever a confirmed choice in the app.
-      let fix = failure.fix.map { fix in
+      let fix = failure.fix.flatMap { fix -> ControlSnapshot.Fix? in
         switch fix {
         case .installHelper: ControlSnapshot.Fix(kind: .installHelper, title: fix.title)
         case .installTool(_, let command): ControlSnapshot.Fix(kind: .installTool, title: fix.title, command: command)
         case .trustCertificate: ControlSnapshot.Fix(kind: .trustCertificate, title: fix.title)
         case .editProfile: ControlSnapshot.Fix(kind: .editProfile, title: fix.title)
+        case .signInToNetBird: nil
         }
       }
       self = .failed(vpn, ControlSnapshot.Failure(message: failure.message, fix: fix))

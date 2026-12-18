@@ -32,6 +32,10 @@ public enum TunnelState: Equatable, Sendable {
 }
 
 public struct TunnelFailure: Equatable, Sendable {
+  public static let netBirdSignIn = TunnelFailure(
+    message: "NetBird needs to verify your account. Select Sign In to continue in your browser.",
+    fix: .signInToNetBird)
+
   public var message: String
   /// The one thing most likely to fix it, offered as the primary button.
   public var fix: Fix?
@@ -53,6 +57,7 @@ public struct TunnelFailure: Equatable, Sendable {
     case trustCertificate(pin: String)
     /// Something in the profile needs changing.
     case editProfile
+    case signInToNetBird
 
     public var title: String {
       switch self {
@@ -60,6 +65,7 @@ public struct TunnelFailure: Equatable, Sendable {
       case .installTool(let name, _): "Install \(name)"
       case .trustCertificate: "Trust this server"
       case .editProfile: "Edit VPN"
+      case .signInToNetBird: "Sign In"
       }
     }
   }

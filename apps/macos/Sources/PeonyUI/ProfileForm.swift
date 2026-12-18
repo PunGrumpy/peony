@@ -233,7 +233,7 @@ public struct ProfileForm: View {
     ].compactMap { $0 }
     case .openVPN: ["Leave the username empty if you only sign in with a certificate."]
     case .wireGuard: []
-    case .netBird: ["Leave the management URL empty for NetBird Cloud. The first time, NetBird opens your browser to sign in."]
+    case .netBird: ["Leave the management URL empty for NetBird Cloud. Peony offers a Sign In button if NetBird needs you to sign in."]
     case .tailscale: ["Sign in from the Tailscale app first. Peony turns it on and off; accounts and exit nodes stay in Tailscale."]
     }
     if !hints.isEmpty { FormFooter(hints.joined(separator: " ")) }
