@@ -15,6 +15,7 @@ nonisolated enum Command {
 
   /// A command still running at its deadline. It has been sent SIGTERM.
   struct TimedOut: Error {}
+  struct Prompted: Error {}
 
   /// Waits on the process and its output asynchronously, so a slow command never holds
   /// a thread of the concurrency pool, and a chatty one can't fill the pipe and deadlock.
@@ -25,7 +26,8 @@ nonisolated enum Command {
   /// sign-in or the root helper, pass no timeout.
   @concurrent
   static func run(
-    _ executable: String, arguments: [String], input: Data? = nil, timeout: Duration? = nil
+    _ executable: String, arguments: [String], input: Data? = nil, timeout: Duration? = nil,
+    stopAtPrompt prompt: String? = nil
   ) async throws -> Result {
     let process = Process()
     process.executableURL = URL(filePath: executable)
@@ -42,16 +44,38 @@ nonisolated enum Command {
       }
     }
 
+    try Task.checkCancellation()
     try process.run()
+    defer {
+      if process.isRunning { process.terminate() }
+    }
+    let reader = pipe.fileHandleForReading
+    let chunks = AsyncStream<Data> { continuation in
+      reader.readabilityHandler = { handle in
+        let chunk = handle.availableData
+        if chunk.isEmpty {
+          handle.readabilityHandler = nil
+          continuation.finish()
+        } else {
+          continuation.yield(chunk)
+        }
+      }
+    }
+    defer { reader.readabilityHandler = nil }
     if let input {
       stdin.fileHandleForWriting.write(input)
       try? stdin.fileHandleForWriting.close()
     }
     let finish: @Sendable () async throws -> Result = {
       var output = Data()
-      for try await byte in pipe.fileHandleForReading.bytes { output.append(byte) }
+      let marker = prompt.map { Data($0.utf8) }
+      for await chunk in chunks {
+        output.append(chunk)
+        if let marker, output.range(of: marker) != nil { throw Prompted() }
+      }
       var status: Int32 = -1
       for await code in exit { status = code }
+      try Task.checkCancellation()
       return Result(status: status, output: output)
     }
     guard let timeout else { return try await finish() }
@@ -66,16 +90,6 @@ nonisolated enum Command {
       }
       defer { group.cancelAll() }
       if let result = try await group.next() ?? nil { return result }
-      // The termination handler still runs when it exits, so Foundation reaps it.
-      process.terminate()
-      // A grandchild can hold the pipe open, and cancelling doesn't end a read on it. Pointing the
-      // descriptor at /dev/null does. Closing it would free the number for the app's next file or
-      // pipe while a read is still queued on it. The FileHandle closes it when the pipe goes away.
-      let devNull = open("/dev/null", O_RDONLY)
-      if devNull >= 0 {
-        dup2(devNull, pipe.fileHandleForReading.fileDescriptor)
-        close(devNull)
-      }
       throw Task.isCancelled ? CancellationError() : TimedOut()
     }
   }

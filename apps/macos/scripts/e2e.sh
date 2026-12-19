@@ -75,12 +75,23 @@ EOF
 cat > "$tools/netbird" <<'EOF'
 #!/bin/bash
 dir="${0%/*}"
-echo "netbird $*" >> "$dir/calls.log"
+echo "netbird $1" >> "$dir/calls.log"
 state="$dir/netbird.state"
 case "$*" in
   "status --json") printf '{"management":{"connected":%s},"netbirdIp":"100.92.0.2/16"}\n' "$(cat "$state")" ;;
-  "up")
-    # While netbird.hold exists, `up` waits like a client held on a browser sign-in, then takes a moment to return.
+  "up"|"up --no-browser")
+    if [[ -e "$dir/netbird.expired" ]]; then
+      if [[ "$*" == "up" ]]; then
+        touch "$dir/browser.opened"
+      else
+        printf 'Use this URL to '
+        sleep 0.05
+        printf 'log in:\n\nhttps://login.invalid/private-code\n'
+        sleep 10
+      fi
+      exit 1
+    fi
+    # A slow `up` can return after the user has already picked another VPN.
     held=""
     for _ in $(seq 200); do
       [[ -e "$dir/netbird.hold" ]] || break
@@ -221,6 +232,19 @@ disconnected() {
 }
 check "disconnect turns NetBird off" disconnected
 
+touch "$tools/netbird.expired"
+drive connect Beta --timeout 5
+needs_sign_in() {
+  [[ ! -e "$tools/browser.opened" && "$seen" != *private-code* ]] &&
+    reply 1 '.tunnel.state == "failed" and (.tunnel.failure.message | contains("Sign In"))'
+}
+check "NetBird asks for sign-in in Peony without opening a browser or exposing the login URL" needs_sign_in
+rm -f "$tools/netbird.expired"
+drive connect Beta
+check "NetBird reconnects with a valid session" reply 0 '.tunnel.address == "100.92.0.2"'
+drive disconnect
+check "disconnect after reconnect turns NetBird off" disconnected
+
 drive connect Nope
 check "an unknown name exits 4" reply 4
 
@@ -238,7 +262,7 @@ check "a Tailscale status that never answers fails the connect within 12 s" fail
 drive disconnect
 check "disconnect after the unanswered status leaves the tunnel off" reply 0 '.tunnel.state == "off"'
 
-# NetBird is held on a sign-in and Tailscale is slow, so NetBird's `up` returns while Alpha is still connecting.
+# Both clients are slow, so NetBird's `up` returns while Alpha is still connecting.
 # Both clients start directly, not through `peony`: through the function $! would be a subshell, and killing it leaves peony-cli running.
 touch "$tools/netbird.hold" "$tools/tailscale.slow"
 ups="$(called "netbird up")"
@@ -276,6 +300,8 @@ seen="$(<"$home/alpha.json")"
 [[ "$code" != 3 ]] || not_available connect Alpha
 check "picking Alpha while NetBird is still connecting leaves Alpha on" \
   reply 0 '.outcome == "done" and .tunnel.state == "on" and .tunnel.vpn.name == "Alpha"'
+check "only Tailscale is running after the interrupted switch" \
+  test "$(<"$tools/tailscale.state")/$(<"$tools/netbird.state")" = "Running/false"
 
 code=0
 seen="$failed_meanwhile"
@@ -291,7 +317,7 @@ check "disconnect after the late NetBird returned turns everything off" \
   reply 0 '.tunnel.state == "off"'
 
 if (( failures > 0 )); then
-  echo "e2e: $failures of 13 checks failed. The stand-ins were called with:" >&2
+  echo "e2e: $failures checks failed. The stand-ins were called with:" >&2
   sed 's/^/     /' "$tools/calls.log" >&2
   exit 1
 fi

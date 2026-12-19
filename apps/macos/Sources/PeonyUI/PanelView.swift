@@ -5,8 +5,6 @@ import SwiftUI
 public struct PanelView: View {
   let state: PanelState
   let actions: PanelActions
-  /// The active route's raised background, shared so it slides from one row to the next.
-  @Namespace private var lift
 
   public init(state: PanelState, actions: PanelActions) {
     self.state = state
@@ -21,7 +19,7 @@ public struct PanelView: View {
         IconButton(symbol: "gearshape", help: "Settings", action: actions.openSettings)
           .keyboardShortcut(",")
       }
-      .padding(.bottom, 12)
+      .padding(.bottom, 10)
 
       if state.routes.isEmpty {
         Welcome(addVPN: actions.addVPN)
@@ -29,12 +27,19 @@ public struct PanelView: View {
         Hero(state: state, actions: actions)
           .padding(.bottom, 14)
 
-        SectionLabel(text: "Routes")
-          .padding(.bottom, 6)
+        HStack {
+          SectionLabel(text: "VPNs")
+          Spacer()
+          if state.isLive, let readyIn = state.readyIn {
+            Text(readyIn).font(Typeface.caption).foregroundStyle(Brand.muted)
+          }
+        }
+        .padding(.bottom, 6)
         Well {
-          ForEach(Array(state.routes.enumerated()), id: \.element.id) { index, route in
-            RouteRow(route: route, state: state.state(of: route), isNext: route.id == state.nextRouteID, shortcut: index < 9 ? index + 1 : nil,
-                     locked: state.isBusy, lift: lift, connect: { actions.connect(route.id) })
+          if state.routes.count > 6 {
+            ScrollView { routes }.frame(height: 270)
+          } else {
+            routes
           }
           WellDivider()
           AddRow(action: actions.addVPN)
@@ -43,11 +48,15 @@ public struct PanelView: View {
         if state.isLive, !state.destinations.isEmpty {
           // The panel grows to fit at once, so only a fade is left to animate.
           VStack(alignment: .leading, spacing: 6) {
-            SectionLabel(text: "Reachable")
-            DestinationList(destinations: state.destinations)
+            SectionLabel(text: "Host checks")
+            if state.destinations.count > 4 {
+              ScrollView { DestinationList(destinations: state.destinations) }.frame(height: 122)
+            } else {
+              DestinationList(destinations: state.destinations)
+            }
           }
           .padding(.top, 14)
-          .transition(.opacity.animation(.easeOut(duration: 0.2)))
+          .transition(.opacity.animation(.easeOut(duration: 0.15)))
         }
       }
 
@@ -56,17 +65,30 @@ public struct PanelView: View {
     }
     .padding(14)
     .frame(width: 320, alignment: .leading)
-    // A floating layer gets the system material; paper tints it toward Peony's ink-on-paper.
-    .background(Brand.paper.opacity(0.72))
+    .background(Brand.paper.opacity(0.45))
     .background(.regularMaterial)
     .foregroundStyle(Brand.ink)
+  }
+
+  private var routes: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(state.routes.enumerated()), id: \.element.id) { index, route in
+        RouteRow(route: route, state: state.state(of: route), isNext: route.id == state.nextRouteID,
+                 shortcut: index < 9 ? index + 1 : nil, locked: state.isBusy,
+                 connect: {
+                   if state.state(of: route).failure?.fix == .signInToNetBird {
+                     actions.fix(.signInToNetBird)
+                   } else {
+                     actions.connect(route.id)
+                   }
+                 })
+      }
+    }
   }
 }
 
 // MARK: - Wordmark
 
-/// Symbol plus serif name. The mark follows the menu bar's: the inner ring blooms first,
-/// and the outer ring breathes until the tunnel is up.
 private struct Wordmark: View {
   let connection: TunnelState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,10 +96,9 @@ private struct Wordmark: View {
   var body: some View {
     HStack(spacing: 7) {
       mark
-        .frame(width: 17, height: 17)
+        .frame(width: 18, height: 18)
       Text("Peony")
-        .font(Typeface.display(17))
-        .tracking(Typeface.displayTracking(17))
+        .font(.system(size: 14, weight: .semibold))
     }
     .accessibilityElement(children: .combine)
   }
@@ -109,8 +130,7 @@ private struct Welcome: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Add your first VPN")
-        .font(Typeface.display(21))
-        .tracking(Typeface.displayTracking(21))
+        .font(.title3.weight(.semibold))
       Text("FortiGate, AnyConnect, GlobalProtect, OpenVPN, WireGuard, NetBird or Tailscale. Peony keeps one on at a time and tells you when your servers are reachable.")
         .font(Typeface.body)
         .foregroundStyle(Brand.muted)
@@ -127,22 +147,15 @@ private struct Welcome: View {
 private struct Hero: View {
   let state: PanelState
   let actions: PanelActions
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
   var body: some View {
-    // Old and new share one spot, so a state change reads as the same hero changing its mind.
-    ZStack(alignment: .topLeading) {
-      VStack(alignment: .leading, spacing: 5) {
-        Text(headline)
-          .font(Typeface.display(21))
-          .tracking(Typeface.displayTracking(21))
-          .lineLimit(2)
-          .fixedSize(horizontal: false, vertical: true)
-
-        detail
-      }
-      .id(headline)
-      .transition(Motion.replace(reduceMotion: reduceMotion))
+    VStack(alignment: .leading, spacing: 4) {
+      Text(headline)
+        .font(.system(size: 18, weight: .semibold))
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+      detail
+        .font(Typeface.body)
+        .frame(minHeight: 26, alignment: .leading)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -154,6 +167,7 @@ private struct Hero: View {
     case .connecting: "Connecting to \(name)"
     case .disconnecting: state.nextRoute.map { "Switching to \($0.name)" } ?? "Disconnecting"
     case .on: "Connected to \(name)"
+    case .failed(let failure) where failure.fix == .signInToNetBird: "Sign in to \(name)"
     case .failed(let failure): failure.wasConnected ? "Disconnected from \(name)" : "Couldn't connect to \(name)"
     case .off: "Not connected"
     }
@@ -162,30 +176,24 @@ private struct Hero: View {
   @ViewBuilder private var detail: some View {
     switch state.connection {
     case .on(let address):
-      VStack(alignment: .leading, spacing: 5) {
-        HStack(spacing: 10) {
-          HStack(spacing: 6) {
-            LiveDot()
-            Text(address.isEmpty ? "up" : address)
-              .textSelection(.enabled)
-            if let since = state.connectedSince {
-              Text("·").foregroundStyle(Brand.muted)
-              Text(timerInterval: since...Date.distantFuture, pauseTime: state.timerPausedAt, countsDown: false)
-                .foregroundStyle(Brand.muted)
-            }
-          }
-          .font(Typeface.mono)
-          .monospacedDigit()
-          Spacer()
-          PillButton(title: "Disconnect", style: .quiet, action: actions.disconnect)
-            .keyboardShortcut("0")
-        }
-        if let readyIn = state.readyIn {
-          Text(readyIn)
-            .font(Typeface.body)
+      HStack(spacing: 6) {
+        LiveDot()
+        Text(address.isEmpty ? "Online" : address)
+          .textSelection(.enabled)
+          .lineLimit(1)
+          .truncationMode(.middle)
+        if let since = state.connectedSince {
+          Text("·").foregroundStyle(Brand.muted)
+          Text(timerInterval: since...Date.distantFuture, pauseTime: state.timerPausedAt, countsDown: false)
             .foregroundStyle(Brand.muted)
+            .lineLimit(1)
         }
+        Spacer(minLength: 0)
+        PillButton(title: "Disconnect", style: .quiet, action: actions.disconnect)
+          .keyboardShortcut("0")
+          .fixedSize()
       }
+      .monospacedDigit()
     case .failed(let failure):
       VStack(alignment: .leading, spacing: 10) {
         Text(failure.message)
@@ -205,20 +213,18 @@ private struct Hero: View {
       }
     case .connecting:
       HStack(spacing: 10) {
-        Text("Signing in and setting up routes.")
-          .font(Typeface.body)
+        Text("Setting up the connection…")
           .foregroundStyle(Brand.muted)
         Spacer()
         PillButton(title: "Cancel", style: .quiet, action: actions.disconnect)
           .keyboardShortcut(.cancelAction)
       }
     case .disconnecting:
-      Text("Removing routes and DNS.")
-        .font(Typeface.body)
+      Text("Disconnecting from \(name)…")
+        .lineLimit(1)
         .foregroundStyle(Brand.muted)
     case .off:
-      Text("Pick a route. Only one runs at a time.")
-        .font(Typeface.body)
+      Text("Choose a VPN to connect.")
         .foregroundStyle(Brand.muted)
     }
   }
@@ -241,7 +247,6 @@ private struct RouteRow: View {
   let isNext: Bool
   let shortcut: Int?
   let locked: Bool
-  let lift: Namespace.ID
   let connect: () -> Void
 
   @State private var hovering = false
@@ -250,91 +255,70 @@ private struct RouteRow: View {
   var body: some View {
     Button(action: connect) {
       HStack(spacing: 10) {
-        IconTile(symbol: route.symbol, size: 26,
-                 fill: isActive ? Brand.rose : Brand.hairline,
-                 glyph: isActive ? .white : Brand.ink.opacity(0.7))
+        Image(systemName: route.symbol)
+          .font(.system(size: 14, weight: .medium))
+          .foregroundStyle(isActive ? Color.white : Brand.ink.opacity(0.75))
+          .frame(width: 30, height: 30)
+          .background(isActive ? Brand.rose : Brand.hairline, in: Circle())
 
         VStack(alignment: .leading, spacing: 1) {
           Text(route.name)
             .font(Typeface.bodyEmphasis)
             .lineLimit(1)
           Text(route.endpoint)
-            .font(Typeface.mono)
+            .font(Typeface.caption)
             .foregroundStyle(Brand.muted)
             .lineLimit(1)
             .truncationMode(.middle)
         }
 
         Spacer(minLength: 8)
-        trailing
+        tag.fixedSize()
       }
       .opacity(isUnavailable ? 0.5 : 1)
       .animation(reduceMotion ? nil : Motion.standard, value: isUnavailable)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
       .background {
-        if isActive {
-          WellRow.shape
-            .fill(Brand.surface)
-            .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
-            .overlay(WellRow.shape.strokeBorder(Brand.hairline, lineWidth: 1))
-            .matchedGeometryEffect(id: "lift", in: lift)
+        if isActive || isNext {
+          WellRow.shape.fill(Brand.surface)
+            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
         } else {
-          // Hover is seen dozens of times a day, so it's the faintest change that still reads.
-          WellRow.shape
-            .fill(Brand.ink.opacity(hovering && !isUnavailable ? 0.04 : 0))
-            .animation(Motion.hover, value: hovering)
+          WellRow.shape.fill(Brand.ink.opacity(hovering && !locked ? 0.07 : 0))
         }
       }
-      .animation(reduceMotion ? nil : Motion.standard, value: isActive)
     }
     .buttonStyle(PressableStyle())
     .disabled(locked || state.address != nil)
     .onHover { hovering = $0 }
     .modifier(ShortcutModifier(number: shortcut))
     .accessibilityLabel("\(route.name), \(accessibilityStatus)")
-    .accessibilityHint(state.address == nil ? "Connects to \(route.name)" : "")
+    .accessibilityHint(accessibilityHint)
   }
 
   private var isActive: Bool { state.wantsOn }
 
+  private var accessibilityHint: String {
+    if state.failure?.fix == .signInToNetBird { return "Opens your browser to sign in" }
+    return locked || isActive ? "" : "Connects to \(route.name)"
+  }
+
   /// The panel is busy with another row, so this one can't be picked until it's done.
   private var isUnavailable: Bool { locked && !isActive && !isNext && state == .off }
 
-  private var trailing: some View {
-    ZStack(alignment: .trailing) {
-      tag.id(tagKey).transition(Motion.replace(reduceMotion: reduceMotion))
-    }
-  }
-
-  private var tagKey: String {
-    if isNext, state == .off { return "next" }
-    return switch state {
-    case .on: "on"
-    case .connecting: "connecting"
-    case .disconnecting: "disconnecting"
-    case .failed: "failed"
-    case .off: "off"
-    }
-  }
-
   @ViewBuilder private var tag: some View {
-    if isNext, state == .off {
-      Tag(text: "Next", color: Brand.muted)
-    } else {
-      stateTag
-    }
-  }
-
-  @ViewBuilder private var stateTag: some View {
     switch state {
-    case .on: Tag(text: "Live", color: Brand.rose)
+    case .on:
+      Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Brand.rose)
     case .connecting: Tag(text: "Joining", color: Brand.muted)
     case .disconnecting: Tag(text: "Leaving", color: Brand.muted)
+    case .failed(let failure) where failure.fix == .signInToNetBird:
+      Tag(text: "Sign In", color: Brand.muted)
     case .failed(let failure): Tag(text: failure.wasConnected ? "Dropped" : "Failed", color: Brand.warning)
+    case .off where isNext: Tag(text: "Next", color: Brand.muted)
     case .off:
       if let shortcut, !isUnavailable {
-        Text("⌘\(shortcut)").font(Typeface.mono).foregroundStyle(Brand.muted)
+        Text("⌘\(shortcut)").font(Typeface.caption).foregroundStyle(Brand.muted)
       }
     }
   }
@@ -345,6 +329,7 @@ private struct RouteRow: View {
     case .on(let address): "connected, \(address)"
     case .connecting: "connecting"
     case .disconnecting: "disconnecting"
+    case .failed(let failure) where failure.fix == .signInToNetBird: "sign-in required"
     case .failed(let failure): failure.wasConnected ? "dropped" : "failed"
     case .off: "off"
     }
@@ -368,9 +353,8 @@ private struct Tag: View {
   let color: Color
 
   var body: some View {
-    Text(text.uppercased())
-      .font(Typeface.label)
-      .tracking(0.8)
+    Text(text)
+      .font(Typeface.caption.weight(.medium))
       .foregroundStyle(color)
   }
 }
@@ -384,17 +368,16 @@ private struct AddRow: View {
       HStack(spacing: 10) {
         Image(systemName: "plus")
           .font(.system(size: 11, weight: .semibold))
-          .frame(width: 26, height: 20)
+          .frame(width: 30, height: 20)
         Text("Add VPN")
           .font(Typeface.body)
         Spacer()
-        Text("⌘N").font(Typeface.mono).foregroundStyle(Brand.muted)
+        Text("⌘N").font(Typeface.caption).foregroundStyle(Brand.muted)
       }
       .foregroundStyle(hovering ? Brand.ink : Brand.muted)
       .padding(.horizontal, 8)
       .padding(.vertical, 5)
       .background(WellRow.shape.fill(Brand.ink.opacity(hovering ? 0.04 : 0)))
-      .animation(Motion.hover, value: hovering)
     }
     .buttonStyle(PressableStyle())
     .onHover { hovering = $0 }
@@ -419,7 +402,7 @@ private struct DestinationList: View {
           reachability(destination.reachability)
             .monospacedDigit()
         }
-        .font(Typeface.mono)
+        .font(Typeface.caption)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
       }
@@ -483,7 +466,6 @@ private struct FooterButton<Label: View>: View {
     Button(action: action) {
       label
         .foregroundStyle(hovering ? Brand.ink : Brand.muted)
-        .animation(Motion.hover, value: hovering)
         // The padding grows the click area to at least 22 by 28 points; the negative padding
         // below hands the space back, so the footer keeps its height.
         .padding(.horizontal, 6)
@@ -556,7 +538,6 @@ private struct IconButton: View {
         .foregroundStyle(hovering ? Brand.ink : Brand.muted)
         .frame(width: 24, height: 24)
         .background(Circle().fill(Brand.ink.opacity(hovering ? 0.06 : 0)))
-        .animation(Motion.hover, value: hovering)
     }
     .buttonStyle(PressableStyle())
     .onHover { hovering = $0 }

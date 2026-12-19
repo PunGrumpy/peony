@@ -54,6 +54,7 @@ let states: [(String, PanelState)] = [
   ("off", PanelState(routes: routes)),
   ("connecting", PanelState(routes: routes, activeRouteID: work.id, connection: .connecting)),
   ("switching", PanelState(routes: routes, activeRouteID: work.id, nextRouteID: lab.id, connection: .disconnecting)),
+  ("sign-in", PanelState(routes: routes, activeRouteID: lab.id, connection: .failed(.netBirdSignIn))),
   ("live", PanelState(
     routes: routes, activeRouteID: work.id, connection: .on(address: "10.122.0.8"), connectedSince: since, timerPausedAt: pausedAt, readyIn: "Ready in 2.4 s",
     destinations: [

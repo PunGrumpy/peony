@@ -46,21 +46,12 @@ public enum Typeface {
   public static let body = Font.system(size: 13)
   public static let bodyEmphasis = Font.system(size: 13, weight: .medium)
   public static let caption = Font.system(size: 11.5)
-  /// SF Mono for addresses, durations and small labels.
+  /// SF Mono for technical values.
   public static let mono = Font.system(size: 11.5, design: .monospaced)
-  public static let label = Font.system(size: 10, weight: .medium, design: .monospaced)
 }
 
-/// One spring for every state change: critically damped, so nothing overshoots a panel
-/// that only changed because the tunnel did. Reduce Motion swaps movement for a fade.
 public enum Motion {
-  public static let standard = Animation.smooth(duration: 0.35)
-  public static let hover = Animation.easeOut(duration: 0.12)
-
-  /// The old content blurs out as the new blurs in, in the same spot.
-  static func replace(reduceMotion: Bool) -> AnyTransition {
-    reduceMotion ? .opacity.animation(.easeOut(duration: 0.2)) : AnyTransition(.blurReplace).animation(standard)
-  }
+  public static let standard = Animation.smooth(duration: 0.18)
 }
 
 /// Feedback on press, not release. Scale alone: fading too would flicker the text.
@@ -77,14 +68,12 @@ public struct PressableStyle: ButtonStyle {
   }
 }
 
-/// A small uppercase mono label that names a section.
 struct SectionLabel: View {
   let text: String
 
   var body: some View {
-    Text(text.uppercased())
-      .font(Typeface.label)
-      .tracking(0.8)
+    Text(text)
+      .font(Typeface.caption.weight(.semibold))
       .foregroundStyle(Brand.muted)
   }
 }

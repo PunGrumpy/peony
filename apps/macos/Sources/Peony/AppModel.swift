@@ -120,14 +120,14 @@ final class AppModel {
 
   /// Returns the work it started, so a waiting `peony` request knows when the tunnel shows this attempt.
   @discardableResult
-  func connect(_ id: UUID) -> Task<Void, Never>? {
+  func connect(_ id: UUID, netBirdLogin: Connection.NetBirdLogin = .silent) -> Task<Void, Never>? {
     guard let profile = store.profile(id) else { return nil }
     intent += 1
     stopProbing()
     destinations = []
     startBlooming()
     return Task {
-      await connection.connect(profile)
+      await connection.connect(profile, netBirdLogin: netBirdLogin)
     }
   }
 
@@ -160,6 +160,9 @@ final class AppModel {
 
   private func apply(_ fix: TunnelFailure.Fix, openSettings: () -> Void) {
     switch fix {
+    case .signInToNetBird:
+      guard connection.state.failure?.fix == fix, let id = connection.profileID else { return }
+      connect(id, netBirdLogin: .interactive)
     case .installHelper:
       do {
         try HelperInstaller.install()

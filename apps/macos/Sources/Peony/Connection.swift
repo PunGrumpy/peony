@@ -24,6 +24,7 @@ final class Connection {
   /// Called when a tunnel comes up, whichever way it got there, so checks start with it.
   @ObservationIgnored var onUp: ((UUID) -> Void)?
   @ObservationIgnored private var process: TunnelProcess?
+  @ObservationIgnored private var daemonUp: Task<Command.Result, Error>?
   @ObservationIgnored private var kind: Profile.Kind?
   @ObservationIgnored private var before = InterfaceSnapshot(ipv4: [:])
   @ObservationIgnored private var failure: TunnelFailure?
@@ -38,7 +39,9 @@ final class Connection {
 
   // MARK: Connect
 
-  func connect(_ profile: Profile) async {
+  enum NetBirdLogin { case silent, interactive }
+
+  func connect(_ profile: Profile, netBirdLogin: NetBirdLogin) async {
     if state == .connecting, profileID == profile.id, browser.isOpen {
       browser.focus()
       return
@@ -148,9 +151,11 @@ final class Connection {
 
     case .netBird(let settings):
       var arguments = ["up"]
+      let silent = netBirdLogin == .silent
+      if silent { arguments.append("--no-browser") }
       if !settings.managementURL.isEmpty { arguments += ["--management-url", settings.managementURL] }
-      await bringUp(.netBird, attempt: current, arguments: arguments,
-                    fallback: "NetBird didn't connect. If it asked you to sign in, finish that in your browser and try again.")
+      await bringUp(.netBird, attempt: current, arguments: arguments, login: netBirdLogin,
+                    fallback: "NetBird didn't connect. Check the NetBird service and try again.")
 
     case .tailscale:
       // Bare `up` keeps the exit node and other settings chosen in Tailscale,
@@ -165,15 +170,28 @@ final class Connection {
     }
   }
 
-  private func bringUp(_ daemon: Daemon, attempt current: Int, arguments: [String], fallback: String) async {
-    let result = try? await Command.run(daemon.executable, arguments: arguments)
-    // The client can return long after another VPN replaced this one. The log, the state and the parser are the newer one's.
-    guard attempt == current else { return }
-    appendLog(result?.text ?? "")
+  private func bringUp(_ daemon: Daemon, attempt current: Int, arguments: [String],
+                       login: NetBirdLogin? = nil, fallback: String) async {
+    let task = Task {
+      // With --no-browser, NetBird prints the challenge and waits for SSO instead of exiting.
+      try await Command.run(daemon.executable, arguments: arguments,
+                            timeout: login == .silent ? .seconds(30) : nil,
+                            stopAtPrompt: login == .silent ? "Use this URL to log in:" : nil)
+    }
+    daemonUp = task
+    let result = await task.result
+    guard attempt == current, state.wantsOn else { return }
+    daemonUp = nil
+    if case .failure(is Command.Prompted) = result {
+      if state == .connecting { state = .failed(.netBirdSignIn) }
+      return
+    }
+    // An interactive response can include a one-time URL. Keep it out of the log and socket.
+    let output = login == .interactive ? nil : try? result.get().text
+    if let output { appendLog(output) }
     await refreshDaemon()
     guard attempt == current, state == .connecting else { return }
-    let detail = result.flatMap { lastErrorLine($0.text) }
-    state = .failed(TunnelFailure(message: detail ?? fallback))
+    state = .failed(TunnelFailure(message: output.flatMap(lastErrorLine) ?? fallback))
   }
 
   /// Catches what would otherwise fail deep inside a root process, with a fix the user can act on.
@@ -285,6 +303,12 @@ final class Connection {
       let result = await runHelper(.wireGuardDown(interfaceName: settings.interfaceName))
       appendLog(result.output)
     case .netBird, .tailscale:
+      // A late `up` can reconnect the old VPN after `down`, even if we discard its result.
+      if let daemonUp {
+        daemonUp.cancel()
+        _ = await daemonUp.result
+        self.daemonUp = nil
+      }
       if let daemon = kind.daemon { _ = try? await Command.run(daemon.executable, "down") }
     }
     finish()
@@ -345,7 +369,9 @@ final class Connection {
   }
 
   private func refreshDaemon() async {
-    guard let status = await kind?.daemon?.status() else { return }
+    let current = attempt
+    let previous = state
+    guard let status = await kind?.daemon?.status(), attempt == current, state == previous else { return }
     if status.isConnected, state != .disconnecting {
       let wasUp = state.address != nil
       state = .on(address: status.address ?? "")
