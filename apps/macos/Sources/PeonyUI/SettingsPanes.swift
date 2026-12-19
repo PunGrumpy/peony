@@ -40,27 +40,15 @@ public struct GeneralPane: View {
   }
 
   public var body: some View {
+    // Rows that belong together share a group, and a row's explanation sits under its title,
+    // as in System Settings. Footers are left for what went wrong.
     Form {
       Section {
-        LabeledContent("Helper") {
-          HStack {
-            Text(helperTitle).foregroundStyle(.secondary)
-            switch helper {
-            case .installed: Button("Uninstall…", action: uninstallHelper)
-            case .outdated: Button("Update", action: installHelper).buttonStyle(.borderedProminent)
-            case .missing: Button("Install", action: installHelper).buttonStyle(.borderedProminent)
-            }
-          }
-        }
-      } footer: {
-        FormFooter {
-          if let helperNotice { ProblemCaption(helperNotice) }
-          Text("Starts tunnels and sets routes. It only accepts validated settings from your VPN list and only runs tools from Homebrew.")
-        }
-      }
-
-      Section {
         Toggle("Open Peony at login", isOn: Binding(get: { opensAtLogin }, set: { setOpensAtLogin($0) }))
+        Toggle(isOn: Binding(get: { globalShortcuts }, set: { setGlobalShortcuts($0) })) {
+          Text("Switch from anywhere")
+          Text("⌃⌥⌘1–9 connects a VPN and ⌃⌥⌘0 turns it off.")
+        }
       } footer: {
         if let loginNotice {
           FormFooter {
@@ -71,10 +59,22 @@ public struct GeneralPane: View {
       }
 
       Section {
-        Toggle("Switch from anywhere", isOn: Binding(get: { globalShortcuts }, set: { setGlobalShortcuts($0) }))
+        LabeledContent {
+          HStack {
+            Text(helperTitle).foregroundStyle(.secondary)
+            switch helper {
+            case .installed: Button("Uninstall…", action: uninstallHelper)
+            case .outdated: Button("Update", action: installHelper).buttonStyle(.borderedProminent)
+            case .missing: Button("Install", action: installHelper).buttonStyle(.borderedProminent)
+            }
+          }
+        } label: {
+          Text("Helper")
+          Text("Starts tunnels and sets routes. It only accepts validated settings from your VPN list and only runs tools from Homebrew.")
+        }
       } footer: {
-        FormFooter {
-          Text("⌃⌥⌘1–9 connects a VPN and ⌃⌥⌘0 turns it off.")
+        if let helperNotice {
+          FormFooter { ProblemCaption(helperNotice) }
         }
       }
     }
