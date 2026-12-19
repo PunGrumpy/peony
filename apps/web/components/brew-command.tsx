@@ -35,13 +35,13 @@ export const BrewCommand = ({ className }: { className?: string }) => {
         type="button"
         onClick={copy}
         aria-label="Copy the Homebrew install command"
-        className="press bg-background-100 hover:bg-gray-100 flex h-9 max-w-full items-center gap-3 rounded-xl pr-1 pl-3.5 font-mono text-[13px] shadow-[inset_0_0_0_1px_var(--color-gray-400)]"
+        className="press bg-background-100 hover:bg-gray-100 flex min-h-10 max-w-full items-center gap-3 rounded-xl py-1.5 pr-1.5 pl-3.5 text-left font-mono text-[12px] shadow-[inset_0_0_0_1px_var(--color-gray-400)] sm:text-[13px]"
       >
-        <span className="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]">
-          <span aria-hidden="true" className="text-gray-700 select-none">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span aria-hidden="true" className="text-gray-900 select-none">
             $
           </span>
-          <span ref={command} className="whitespace-nowrap">
+          <span ref={command} className="[overflow-wrap:anywhere]">
             {site.brew}
           </span>
         </span>

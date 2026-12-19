@@ -11,9 +11,9 @@ type Size = Pick<VariantProps<typeof button>, "size">;
 export const DownloadButton = ({ size }: Size) => (
   <a
     href={site.download}
-    className={cn(button({ intent: "primary", size }), "pl-3")}
+    className={cn(button({ intent: "primary", size }), "pl-5")}
   >
-    <AppleIcon className="-mt-0.5 size-4" />
+    <AppleIcon className="-mt-0.5 size-5" />
     Download for Mac
   </a>
 );

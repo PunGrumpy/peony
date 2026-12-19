@@ -50,7 +50,9 @@ export const SiteFooter = () => (
         className="grid grid-cols-2 gap-x-16 gap-y-8 text-[14px] sm:grid-cols-3"
       >
         <FooterColumn title="Product">
-          <FooterLink href="/#states">States</FooterLink>
+          <FooterLink href="/#states">How it works</FooterLink>
+          <FooterLink href="/#install">Install</FooterLink>
+          <FooterLink href="/#security">Security</FooterLink>
           <FooterLink href="/changelog">Changelog</FooterLink>
           <FooterLink href={site.download}>Download</FooterLink>
         </FooterColumn>

@@ -14,22 +14,34 @@ const states: {
   title: string;
 }[] = [
   {
-    body: "Every route waits in one list. Click one, or press ⌘1 to ⌘9.",
+    body: "Click a VPN or press ⌘1 to ⌘9 to connect.",
     filled: 0,
     name: "off",
     title: "Off",
   },
   {
-    body: "Peony turns any other VPN off first, then shows each step as the tunnel comes up. The flower blooms while it works.",
+    body: "Watch the flower fill in your menu bar. Press Escape to cancel.",
     filled: 1,
     name: "connecting",
     title: "Connecting",
   },
   {
-    body: "The menu bar shows the VPN’s name. Below the routes, the hosts you listed answer with their latency, or don’t.",
+    body: "Peony shows which VPN is leaving and which one comes next. It closes the old connection before starting the new one.",
+    filled: 1,
+    name: "switching",
+    title: "Switching",
+  },
+  {
+    body: "Peony lets NetBird use its existing session. If NetBird needs you to verify your account, choose Sign In to open your browser.",
+    filled: 0,
+    name: "signIn",
+    title: "Sign-in required",
+  },
+  {
+    body: "See your VPN in the menu bar. Open the panel for its address, connection time and a response time for each host that answered.",
     filled: 2,
     name: "live",
-    title: "Live",
+    title: "Connected",
   },
   {
     body: "When a tunnel won’t come up, Peony reads the client’s log and says why, in a sentence, with the log one click away.",
@@ -67,13 +79,13 @@ export const States = ({
   };
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <div className="grid items-center lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div
         role="tablist"
         aria-label="Panel states"
         aria-orientation="vertical"
         onKeyDown={onKeyDown}
-        className="divide-gray-400 border-gray-400 flex flex-col divide-y self-start border-y"
+        className="divide-gray-400 border-gray-400 flex flex-col divide-y border-y"
       >
         {states.map((state) => {
           const open = state.name === active;
@@ -100,15 +112,13 @@ export const States = ({
               >
                 <Mark
                   filled={state.filled}
-                  className={cn("size-[18px]", {
-                    "text-rose-700": state.name === "live" && open,
-                  })}
+                  className={cn("size-[18px]", open && "text-rose-900")}
                 />
                 {state.title}
               </span>
               <span
                 className={cn(
-                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                  "grid",
                   open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"
                 )}
               >
@@ -130,17 +140,15 @@ export const States = ({
         role="tabpanel"
         id="state-panel"
         aria-labelledby={tabId(active)}
-        className="bg-gray-100 mt-10 grid h-[560px] justify-items-center overflow-hidden rounded-[20px] px-6 pt-10 lg:mt-0 lg:ml-12"
+        className="from-rose-100 to-rose-300 mt-10 grid grid-cols-[minmax(0,1fr)] justify-items-center overflow-hidden rounded-[28px] bg-linear-to-br px-4 py-8 lg:mt-0 lg:ml-12"
       >
         {states.map((state) => (
           <div
             key={state.name}
             aria-hidden={state.name !== active}
             className={cn(
-              "col-start-1 row-start-1 max-w-full origin-top transition-[opacity,filter,transform] duration-200 ease-out motion-reduce:transition-opacity",
-              state.name === active
-                ? "delay-75"
-                : "pointer-events-none scale-[0.98] opacity-0 blur-[2px] motion-reduce:scale-100 motion-reduce:blur-none"
+              "col-start-1 row-start-1 w-full max-w-[320px]",
+              state.name !== active && "invisible"
             )}
           >
             {panels[state.name]}

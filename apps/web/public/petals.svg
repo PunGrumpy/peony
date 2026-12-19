@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 760" fill="none">
+  <defs>
+    <linearGradient id="sky" x2=".85" y2="1">
+      <stop stop-color="#ffe2c8"/>
+      <stop offset=".42" stop-color="#ffafb4"/>
+      <stop offset="1" stop-color="#c94070"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".06" cy=".1" r=".91">
+      <stop stop-color="#fff6db"/>
+      <stop offset=".42" stop-color="#ffbac0"/>
+      <stop offset=".78" stop-color="#f66e8e"/>
+      <stop offset="1" stop-color="#cf3562"/>
+    </radialGradient>
+    <linearGradient id="fold" x1="1" y1=".12" x2=".45" y2=".96">
+      <stop stop-color="#ffe6cc"/>
+      <stop offset=".32" stop-color="#ffabb0"/>
+      <stop offset=".61" stop-color="#f96388"/>
+      <stop offset=".87" stop-color="#a52559"/>
+      <stop offset="1" stop-color="#670d40"/>
+    </linearGradient>
+    <linearGradient id="shade" x1=".18" y1=".07" x2=".6" y2=".92">
+      <stop stop-color="#ffb5ad"/>
+      <stop offset=".21" stop-color="#ff718a"/>
+      <stop offset=".66" stop-color="#cd2d61"/>
+      <stop offset="1" stop-color="#740839"/>
+    </linearGradient>
+    <radialGradient id="tip" cx=".95" cy="0" r=".99">
+      <stop stop-color="#fff1df"/>
+      <stop offset=".32" stop-color="#ffb1ae"/>
+      <stop offset=".68" stop-color="#ff597f"/>
+      <stop offset="1" stop-color="#be1e55"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H760V760H0z"/>
+  <path fill="url(#light)" d="M0 0H646C355 35 431 402 0 466Z"/>
+  <path fill="url(#fold)" d="M760 0C487 38 621 342 0 468V760H760Z"/>
+  <path fill="url(#shade)" d="M0 176C161 535 561 365 760 695V760H0Z"/>
+  <path fill="url(#tip)" d="M760 288C549 545 381 452 230 760H760Z"/>
+  <path fill="url(#fold)" d="M0 409C142 696 380 582 543 760H0Z"/>
+  <path fill="url(#shade)" d="M760 509C706 665 487 688 442 760H760Z"/>
+</svg>

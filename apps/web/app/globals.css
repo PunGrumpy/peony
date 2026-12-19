@@ -137,14 +137,18 @@ html {
   background: var(--color-rose-400);
 }
 
-/* The frame around the viewport. Fixed, so it stays put while the page scrolls under it. */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-  border: 5px solid var(--color-rose-700);
+:focus-visible {
+  outline: 3px solid var(--color-rose-900);
+  outline-offset: 3px;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+.desktop {
+  background: #ef96ac url("/petals.svg") center / cover;
+  box-shadow: inset 0 0 0 1px rgb(76 16 39 / 0.06);
 }
 
 @utility press {
@@ -163,12 +167,13 @@ body::after {
 @keyframes blur-in {
   from {
     opacity: 0;
-    filter: blur(2px);
   }
 }
 
 @utility blur-in {
-  animation: blur-in 200ms var(--ease-out);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: blur-in 160ms var(--ease-out);
+  }
 }
 
 /* The outer ring comes and goes while a tunnel is coming up. */

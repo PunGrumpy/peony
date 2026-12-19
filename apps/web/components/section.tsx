@@ -19,7 +19,6 @@ export const Label = ({
   </p>
 );
 
-// The claim in ink, the explanation in gray, set as one sentence.
 export const Heading = ({
   children,
   label,
@@ -30,10 +29,13 @@ export const Heading = ({
   title: string;
 }) => (
   <div className="max-w-[40rem]">
-    <Label>{label}</Label>
-    <h2 className="text-gray-900 mt-4 font-serif text-[28px] leading-[1.25] font-medium tracking-[-0.03em] text-pretty">
-      <span className="text-gray-1000">{title}</span> {children}
+    <p className="text-rose-900 text-sm font-semibold">{label}</p>
+    <h2 className="mt-3 text-[clamp(2rem,4vw,3rem)] leading-[1.08] font-semibold tracking-[-0.05em] text-balance">
+      {title}
     </h2>
+    <p className="text-gray-900 mt-4 text-lg leading-relaxed text-pretty">
+      {children}
+    </p>
   </div>
 );
 
