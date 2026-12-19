@@ -1,5 +1,15 @@
 # @peony/macos
 
+## 0.5.0
+
+### Minor Changes
+
+- 5b45b9a: The panel is laid out like the system's own menu bar panels. The headline is its title, with Disconnect or Cancel beside it. VPNs and host checks are flat rows between hairlines, and Add VPN, Settings, Show Log and Quit Peony are rows at the foot with their shortcuts. Open at login is no longer in the panel. It stays in Settings, under General.
+
+### Patch Changes
+
+- cda7b58: General settings group Open at login and Switch from anywhere together, and each row's explanation sits under its title, as in System Settings. The Settings window no longer shows a button that hides its sidebar or a tagline in its title bar.
+
 ## 0.4.2
 
 ### Patch Changes
