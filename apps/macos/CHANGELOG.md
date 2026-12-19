@@ -1,5 +1,12 @@
 # @peony/macos
 
+## 0.4.2
+
+### Patch Changes
+
+- 0f75d7f: The menu bar panel keeps VPNs in place as you switch. A checkmark shows the active VPN, and long lists scroll.
+- 0f75d7f: NetBird now connects without opening your browser. If it needs a new login, choose Sign In in the menu bar. Peony also reads large VPN status reports in chunks instead of one byte at a time.
+
 ## 0.4.1
 
 ### Patch Changes
