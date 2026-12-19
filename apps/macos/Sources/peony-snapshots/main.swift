@@ -61,7 +61,7 @@ let states: [(String, PanelState)] = [
       DestinationStatus(host: "gitlab.acme.co", reachability: .reachable(milliseconds: 23)),
       DestinationStatus(host: "10.11.219.9", reachability: .reachable(milliseconds: 31)),
       DestinationStatus(host: "grafana.acme.co", reachability: .unreachable),
-    ], opensAtLogin: true)),
+    ])),
   ("dropped", PanelState(
     routes: routes, activeRouteID: work.id,
     connection: .failed(TunnelFailure(message: "The connection dropped.", wasConnected: true)))),
@@ -116,7 +116,8 @@ if mode == "icon" {
     ForEach(0...PeonyMark.shapeCount, id: \.self) { PeonyMark(filled: $0, color: .black).frame(width: 16, height: 16) }
     HStack(spacing: 7) {
       PeonyMark(color: Brand.ink).frame(width: 22, height: 22)
-      Text("Peony").font(Typeface.display(22)).tracking(Typeface.displayTracking(22)).foregroundStyle(Brand.ink)
+      // The lockup keeps New York: it is the logo, not interface text.
+      Text("Peony").font(.system(size: 22, weight: .medium, design: .serif)).tracking(-0.77).foregroundStyle(Brand.ink)
     }
   }
   .padding(24)
@@ -132,13 +133,13 @@ if mode == "contrast" {
     ("light", .aqua, 4.5, nil),
     ("dark", .darkAqua, 4.5, nil),
   ]
+  // What the panel draws: text on paper, a quiet button's ink on its wash, a primary button's paper on ink.
   let pairs = [
-    ("muted", "paper"), ("muted", "well"), ("muted", "surface"),
-    ("ink", "paper"), ("ink", "well"), ("ink", "surface"),
-    ("warning", "well"), ("paper", "ink"), ("rose", "surface"),
+    ("muted", "paper"), ("ink", "paper"), ("warning", "paper"),
+    ("ink", "button"), ("paper", "ink"), ("rose", "paper"),
   ]
   let palette = [
-    "ink": Brand.ink, "paper": Brand.paper, "surface": Brand.surface, "chip": Brand.chip,
+    "ink": Brand.ink, "paper": Brand.paper, "chip": Brand.chip,
     "muted": Brand.muted, "rose": Brand.rose, "warning": Brand.warning,
   ]
 
@@ -156,9 +157,9 @@ if mode == "contrast" {
         rgba[name] = [srgb.redComponent, srgb.greenComponent, srgb.blueComponent, srgb.alphaComponent].map(Double.init)
       }
     }
-    // A well is chip drawn over paper.
+    // A quiet button is chip drawn over paper.
     let chip = rgba["chip"]!, paper = rgba["paper"]!
-    rgba["well"] = (0..<3).map { chip[$0] * chip[3] + paper[$0] * (1 - chip[3]) }
+    rgba["button"] = (0..<3).map { chip[$0] * chip[3] + paper[$0] * (1 - chip[3]) }
 
     for (text, background) in pairs {
       let (a, b) = (luminance(rgba[text]!), luminance(rgba[background]!))
