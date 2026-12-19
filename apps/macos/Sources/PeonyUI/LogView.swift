@@ -45,8 +45,7 @@ public struct LogView: View {
         if lines.isEmpty {
           VStack(spacing: 6) {
             Text("No output yet")
-              .font(Typeface.display(20))
-              .tracking(Typeface.displayTracking(20))
+              .font(Typeface.headline)
             Text("Connect a VPN and its client's output appears here.")
               .font(Typeface.body)
               .foregroundStyle(Brand.muted)

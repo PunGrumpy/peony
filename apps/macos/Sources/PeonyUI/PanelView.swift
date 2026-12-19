@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The menu bar panel: what's happening (the hero), where to go (routes),
-/// and whether it worked (destinations).
+/// The menu bar panel, laid out like the system's own: a title that says what's happening, flat
+/// rows under section names, hairlines between sections, and the app's commands as rows at the foot.
 public struct PanelView: View {
   let state: PanelState
   let actions: PanelActions
@@ -13,20 +13,16 @@ public struct PanelView: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Wordmark(connection: state.connection)
-        Spacer()
-        IconButton(symbol: "gearshape", help: "Settings", action: actions.openSettings)
-          .keyboardShortcut(",")
-      }
-      .padding(.bottom, 10)
-
       if state.routes.isEmpty {
         Welcome(addVPN: actions.addVPN)
+          .padding(.horizontal, Panel.margin)
+          .padding(.bottom, 8)
       } else {
         Hero(state: state, actions: actions)
-          .padding(.bottom, 14)
+          .padding(.horizontal, Panel.margin)
+          .padding(.bottom, 4)
 
+        PanelDivider()
         HStack {
           SectionLabel(text: "VPNs")
           Spacer()
@@ -34,36 +30,47 @@ public struct PanelView: View {
             Text(readyIn).font(Typeface.caption).foregroundStyle(Brand.muted)
           }
         }
-        .padding(.bottom, 6)
-        Well {
-          if state.routes.count > 6 {
-            ScrollView { routes }.frame(height: 270)
-          } else {
-            routes
-          }
-          WellDivider()
-          AddRow(action: actions.addVPN)
+        .padding(.horizontal, Panel.margin)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+        if state.routes.count > 6 {
+          ScrollView { routes }.frame(height: 250)
+        } else {
+          routes
         }
 
         if state.isLive, !state.destinations.isEmpty {
           // The panel grows to fit at once, so only a fade is left to animate.
-          VStack(alignment: .leading, spacing: 6) {
+          VStack(alignment: .leading, spacing: 0) {
+            PanelDivider()
             SectionLabel(text: "Host checks")
+              .padding(.horizontal, Panel.margin)
+              .padding(.top, 2)
+              .padding(.bottom, 4)
             if state.destinations.count > 4 {
-              ScrollView { DestinationList(destinations: state.destinations) }.frame(height: 122)
+              ScrollView { DestinationList(destinations: state.destinations) }.frame(height: 108)
             } else {
               DestinationList(destinations: state.destinations)
             }
           }
-          .padding(.top, 14)
           .transition(.opacity.animation(.easeOut(duration: 0.15)))
         }
       }
 
-      Footer(opensAtLogin: state.opensAtLogin, actions: actions)
-        .padding(.top, 12)
+      PanelDivider()
+      if !state.routes.isEmpty {
+        CommandRow(title: "Add VPN…", shortcut: "⌘N", action: actions.addVPN)
+          .keyboardShortcut("n")
+      }
+      CommandRow(title: "Settings…", shortcut: "⌘,", action: actions.openSettings)
+        .keyboardShortcut(",")
+      CommandRow(title: "Show Log", shortcut: "⌘L", action: actions.showLog)
+        .keyboardShortcut("l")
+      CommandRow(title: "Quit Peony", shortcut: "⌘Q", action: actions.quit)
+        .keyboardShortcut("q")
     }
-    .padding(14)
+    .padding(.top, 12)
+    .padding(.bottom, Panel.rowInset)
     .frame(width: 320, alignment: .leading)
     .background(Brand.paper.opacity(0.45))
     .background(.regularMaterial)
@@ -87,39 +94,36 @@ public struct PanelView: View {
   }
 }
 
-// MARK: - Wordmark
+/// The system panel's measures: text sits 14 points in, and a row's highlight 5.
+private enum Panel {
+  static let margin: CGFloat = 14
+  static let rowInset: CGFloat = 5
+  static let rowShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+}
 
-private struct Wordmark: View {
-  let connection: TunnelState
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+/// A hairline between sections, as wide as the text.
+private struct PanelDivider: View {
   var body: some View {
-    HStack(spacing: 7) {
-      mark
-        .frame(width: 18, height: 18)
-      Text("Peony")
-        .font(.system(size: 14, weight: .semibold))
-    }
-    .accessibilityElement(children: .combine)
-  }
-
-  @ViewBuilder private var mark: some View {
-    switch connection {
-    case .on:
-      PeonyMark(color: Brand.rose)
-    case .connecting where !reduceMotion:
-      // About once a second: fast enough to read as work, too slow to nag.
-      PhaseAnimator([0.35, 0.8]) { faint in
-        PeonyMark(filled: 1, color: Brand.ink, innerColor: Brand.rose, faint: faint)
-      } animation: { _ in .easeInOut(duration: 0.8) }
-    case .connecting:
-      PeonyMark(filled: 1, color: Brand.ink, innerColor: Brand.rose)
-    case .off, .disconnecting, .failed:
-      PeonyMark(color: Brand.ink)
-    }
+    Rectangle()
+      .fill(Brand.hairline)
+      .frame(height: 1)
+      .padding(.horizontal, Panel.margin)
+      .padding(.vertical, 6)
   }
 }
 
+/// A row that can be clicked: it fills under the pointer and darkens on press, at once, like a menu's.
+private struct RowButtonStyle: ButtonStyle {
+  let hovering: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .padding(.horizontal, Panel.margin - Panel.rowInset)
+      .background(Panel.rowShape.fill(Brand.ink.opacity(configuration.isPressed ? 0.12 : hovering ? 0.07 : 0)))
+      .contentShape(Rectangle())
+      .padding(.horizontal, Panel.rowInset)
+  }
+}
 
 // MARK: - Welcome
 
@@ -130,7 +134,7 @@ private struct Welcome: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Add your first VPN")
-        .font(.title3.weight(.semibold))
+        .font(Typeface.headline)
       Text("FortiGate, AnyConnect, GlobalProtect, OpenVPN, WireGuard, NetBird or Tailscale. Peony keeps one on at a time and tells you when your servers are reachable.")
         .font(Typeface.body)
         .foregroundStyle(Brand.muted)
@@ -148,14 +152,31 @@ private struct Hero: View {
   let state: PanelState
   let actions: PanelActions
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(headline)
-        .font(.system(size: 18, weight: .semibold))
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: 2) {
+      // The title row holds the one control, where the system's panels keep their switch.
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(headline)
+          .font(Typeface.headline)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        switch state.connection {
+        case .on:
+          PillButton(title: "Disconnect", style: .quiet, action: actions.disconnect)
+            .keyboardShortcut("0")
+            .fixedSize()
+        case .connecting:
+          PillButton(title: "Cancel", style: .quiet, action: actions.disconnect)
+            .keyboardShortcut(.cancelAction)
+            .fixedSize()
+        case .off, .disconnecting, .failed:
+          EmptyView()
+        }
+      }
+      // As tall as the button in every state, so the list below stays put.
+      .frame(minHeight: 24)
       detail
         .font(Typeface.body)
-        .frame(minHeight: 26, alignment: .leading)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -188,10 +209,6 @@ private struct Hero: View {
             .foregroundStyle(Brand.muted)
             .lineLimit(1)
         }
-        Spacer(minLength: 0)
-        PillButton(title: "Disconnect", style: .quiet, action: actions.disconnect)
-          .keyboardShortcut("0")
-          .fixedSize()
       }
       .monospacedDigit()
     case .failed(let failure):
@@ -212,13 +229,8 @@ private struct Hero: View {
         }
       }
     case .connecting:
-      HStack(spacing: 10) {
-        Text("Setting up the connection…")
-          .foregroundStyle(Brand.muted)
-        Spacer()
-        PillButton(title: "Cancel", style: .quiet, action: actions.disconnect)
-          .keyboardShortcut(.cancelAction)
-      }
+      Text("Setting up the connection…")
+        .foregroundStyle(Brand.muted)
     case .disconnecting:
       Text("Disconnecting from \(name)…")
         .lineLimit(1)
@@ -254,16 +266,17 @@ private struct RouteRow: View {
 
   var body: some View {
     Button(action: connect) {
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
+        // Filled with the accent when this is the one that's on, as the system fills a joined network's.
         Image(systemName: route.symbol)
-          .font(.system(size: 14, weight: .medium))
+          .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(isActive ? Color.white : Brand.ink.opacity(0.75))
-          .frame(width: 30, height: 30)
+          .frame(width: 26, height: 26)
           .background(isActive ? Brand.rose : Brand.hairline, in: Circle())
 
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
           Text(route.name)
-            .font(Typeface.bodyEmphasis)
+            .font(Typeface.body)
             .lineLimit(1)
           Text(route.endpoint)
             .font(Typeface.caption)
@@ -277,18 +290,9 @@ private struct RouteRow: View {
       }
       .opacity(isUnavailable ? 0.5 : 1)
       .animation(reduceMotion ? nil : Motion.standard, value: isUnavailable)
-      .padding(.horizontal, 8)
-      .padding(.vertical, 6)
-      .background {
-        if isActive || isNext {
-          WellRow.shape.fill(Brand.surface)
-            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-        } else {
-          WellRow.shape.fill(Brand.ink.opacity(hovering && !locked ? 0.07 : 0))
-        }
-      }
+      .padding(.vertical, 4)
     }
-    .buttonStyle(PressableStyle())
+    .buttonStyle(RowButtonStyle(hovering: hovering && !locked && !isActive))
     .disabled(locked || state.address != nil)
     .onHover { hovering = $0 }
     .modifier(ShortcutModifier(number: shortcut))
@@ -359,29 +363,25 @@ private struct Tag: View {
   }
 }
 
-private struct AddRow: View {
+/// One of the app's commands, as a row at the foot of the panel with its shortcut beside it.
+private struct CommandRow: View {
+  let title: String
+  let shortcut: String
   let action: () -> Void
   @State private var hovering = false
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 10) {
-        Image(systemName: "plus")
-          .font(.system(size: 11, weight: .semibold))
-          .frame(width: 30, height: 20)
-        Text("Add VPN")
-          .font(Typeface.body)
+      HStack {
+        Text(title)
         Spacer()
-        Text("⌘N").font(Typeface.caption).foregroundStyle(Brand.muted)
+        Text(shortcut).foregroundStyle(Brand.muted)
       }
-      .foregroundStyle(hovering ? Brand.ink : Brand.muted)
-      .padding(.horizontal, 8)
-      .padding(.vertical, 5)
-      .background(WellRow.shape.fill(Brand.ink.opacity(hovering ? 0.04 : 0)))
+      .font(Typeface.body)
+      .frame(height: 24)
     }
-    .buttonStyle(PressableStyle())
+    .buttonStyle(RowButtonStyle(hovering: hovering))
     .onHover { hovering = $0 }
-    .keyboardShortcut("n")
   }
 }
 
@@ -391,21 +391,18 @@ private struct DestinationList: View {
   let destinations: [DestinationStatus]
 
   var body: some View {
-    Well {
-      ForEach(Array(destinations.enumerated()), id: \.element.id) { index, destination in
-        if index > 0 { WellDivider() }
-        HStack {
-          Text(destination.host)
-            .lineLimit(1)
-            .truncationMode(.middle)
-          Spacer()
-          reachability(destination.reachability)
-            .monospacedDigit()
-        }
-        .font(Typeface.caption)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+    ForEach(destinations) { destination in
+      HStack {
+        Text(destination.host)
+          .lineLimit(1)
+          .truncationMode(.middle)
+        Spacer()
+        reachability(destination.reachability)
+          .monospacedDigit()
       }
+      .font(Typeface.body)
+      .frame(height: 24)
+      .padding(.horizontal, Panel.margin)
     }
   }
 
@@ -421,83 +418,6 @@ private struct DestinationList: View {
     case .unreachable:
       Text("unreachable").foregroundStyle(Brand.warning)
     }
-  }
-}
-
-// MARK: - Footer
-
-private struct Footer: View {
-  let opensAtLogin: Bool
-  let actions: PanelActions
-
-  var body: some View {
-    HStack(spacing: 14) {
-      FooterButton { actions.setOpensAtLogin(!opensAtLogin) } label: {
-        HStack(spacing: 7) {
-          MiniSwitch(isOn: opensAtLogin)
-          Text("Open at login")
-        }
-      }
-      .accessibilityAddTraits(.isToggle)
-      .accessibilityValue(opensAtLogin ? "On" : "Off")
-      Spacer()
-      FooterButton(action: actions.showLog) { Text("Log") }
-        .keyboardShortcut("l")
-      FooterButton(action: actions.quit) { Text("Quit") }
-        .keyboardShortcut("q")
-    }
-    .buttonStyle(PressableStyle())
-    .font(Typeface.caption)
-    .padding(.top, 12)
-    // The rule runs edge to edge, so the footer reads as the panel's floor, not another section.
-    .overlay(alignment: .top) {
-      Rectangle().fill(Brand.hairline).frame(height: 1).padding(.horizontal, -14)
-    }
-  }
-}
-
-/// A footer control that takes clicks well past its words, and darkens them under the pointer.
-private struct FooterButton<Label: View>: View {
-  let action: () -> Void
-  @ViewBuilder let label: Label
-  @State private var hovering = false
-
-  var body: some View {
-    Button(action: action) {
-      label
-        .foregroundStyle(hovering ? Brand.ink : Brand.muted)
-        // The padding grows the click area to at least 22 by 28 points; the negative padding
-        // below hands the space back, so the footer keeps its height.
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-    }
-    .onHover { hovering = $0 }
-    .padding(.horizontal, -6)
-    .padding(.vertical, -5)
-  }
-}
-
-/// A switch drawn in SwiftUI rather than AppKit, so it takes Peony's rose and renders in snapshots.
-private struct MiniSwitch: View {
-  let isOn: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  var body: some View {
-    Capsule()
-      .fill(isOn ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(Brand.ink.opacity(0.16)))
-      .frame(width: 22, height: 13)
-      // The off fill is too faint to find on paper, so an edge marks the control.
-      .overlay {
-        Capsule().strokeBorder(Brand.muted, lineWidth: 1).opacity(isOn ? 0 : 1)
-      }
-      .overlay(alignment: isOn ? .trailing : .leading) {
-        Circle()
-          .fill(.white)
-          .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
-          .padding(1.5)
-      }
-      .animation(reduceMotion ? nil : Motion.standard, value: isOn)
-      .accessibilityHidden(true)
   }
 }
 
@@ -522,26 +442,5 @@ struct PillButton: View {
         )
     }
     .buttonStyle(PressableStyle())
-  }
-}
-
-private struct IconButton: View {
-  let symbol: String
-  let help: String
-  let action: () -> Void
-  @State private var hovering = false
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 13))
-        .foregroundStyle(hovering ? Brand.ink : Brand.muted)
-        .frame(width: 24, height: 24)
-        .background(Circle().fill(Brand.ink.opacity(hovering ? 0.06 : 0)))
-    }
-    .buttonStyle(PressableStyle())
-    .onHover { hovering = $0 }
-    .help(help)
-    .accessibilityLabel(help)
   }
 }

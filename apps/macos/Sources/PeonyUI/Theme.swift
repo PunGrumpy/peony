@@ -7,9 +7,7 @@ public enum Brand {
   /// A plum-black, the colour of a peony's darkest petals.
   public static let ink = adaptive(light: 0x1C0D12, dark: 0xF2EFF0)
   public static let paper = adaptive(light: 0xFCFBFB, dark: 0x171415)
-  /// Raised surfaces: the active route card.
-  public static let surface = adaptive(light: 0xFFFFFF, dark: 0x373134)
-  /// Resting cards and chips: a wash of ink, so it reads on the material in both modes.
+  /// A quiet button: a wash of ink, so it reads on the material in both modes.
   public static let chip = adaptive(light: 0x1C0D12, dark: 0xFFFFFF, alpha: 0.055)
   public static let muted = adaptive(light: 0x71696C, dark: 0xA29A9D)
   public static let hairline = adaptive(light: 0x1C0D12, dark: 0xFFFFFF, alpha: 0.08)
@@ -36,15 +34,9 @@ extension NSColor {
 
 /// Three voices, serif, sans and mono, using the system's own.
 public enum Typeface {
-  /// New York for headlines. Tracking tightens as size grows.
-  public static func display(_ size: CGFloat) -> Font {
-    .system(size: size, weight: .medium, design: .serif)
-  }
-
-  public static func displayTracking(_ size: CGFloat) -> CGFloat { -0.035 * size }
-
+  /// The panel's title, at the size and weight of the system panels' own.
+  public static let headline = Font.system(size: 13, weight: .bold)
   public static let body = Font.system(size: 13)
-  public static let bodyEmphasis = Font.system(size: 13, weight: .medium)
   public static let caption = Font.system(size: 11.5)
   /// SF Mono for technical values.
   public static let mono = Font.system(size: 11.5, design: .monospaced)
@@ -73,7 +65,7 @@ struct SectionLabel: View {
 
   var body: some View {
     Text(text)
-      .font(Typeface.caption.weight(.semibold))
+      .font(Typeface.body.weight(.semibold))
       .foregroundStyle(Brand.muted)
   }
 }

@@ -17,7 +17,6 @@ public struct PanelState: Equatable, Sendable {
   /// How long the switch took, as `Ready in 2.4 s`. Nil for a tunnel Peony adopted.
   public var readyIn: String?
   public var destinations: [DestinationStatus]
-  public var opensAtLogin: Bool
 
   public init(
     routes: [Route] = [],
@@ -27,8 +26,7 @@ public struct PanelState: Equatable, Sendable {
     connectedSince: Date? = nil,
     timerPausedAt: Date? = nil,
     readyIn: String? = nil,
-    destinations: [DestinationStatus] = [],
-    opensAtLogin: Bool = false
+    destinations: [DestinationStatus] = []
   ) {
     self.routes = routes
     self.activeRouteID = activeRouteID
@@ -38,7 +36,6 @@ public struct PanelState: Equatable, Sendable {
     self.timerPausedAt = timerPausedAt
     self.readyIn = readyIn
     self.destinations = destinations
-    self.opensAtLogin = opensAtLogin
   }
 
   public var activeRoute: Route? {
@@ -113,7 +110,6 @@ public struct PanelActions {
   public var addVPN: () -> Void
   public var openSettings: () -> Void
   public var showLog: () -> Void
-  public var setOpensAtLogin: (Bool) -> Void
   public var quit: () -> Void
 
   public init(
@@ -124,7 +120,6 @@ public struct PanelActions {
     addVPN: @escaping () -> Void = {},
     openSettings: @escaping () -> Void = {},
     showLog: @escaping () -> Void = {},
-    setOpensAtLogin: @escaping (Bool) -> Void = { _ in },
     quit: @escaping () -> Void = {}
   ) {
     self.connect = connect
@@ -134,7 +129,6 @@ public struct PanelActions {
     self.addVPN = addVPN
     self.openSettings = openSettings
     self.showLog = showLog
-    self.setOpensAtLogin = setOpensAtLogin
     self.quit = quit
   }
 }

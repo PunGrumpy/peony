@@ -74,8 +74,7 @@ final class AppModel {
       connection: connection.state,
       connectedSince: connection.since,
       readyIn: connection.timing?.readyText,
-      destinations: destinations,
-      opensAtLogin: opensAtLogin
+      destinations: destinations
     )
   }
 
@@ -111,7 +110,6 @@ final class AppModel {
       },
       openSettings: openSettings,
       showLog: openLog,
-      setOpensAtLogin: { [weak self] in self?.setOpensAtLogin($0) },
       quit: { NSApp.terminate(nil) }
     )
   }
