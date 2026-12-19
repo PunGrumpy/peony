@@ -38,6 +38,8 @@ struct SettingsView: View {
         }
       }
       .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
+      // A settings window keeps its sidebar, as System Settings does.
+      .toolbar(removing: .sidebarToggle)
     } detail: {
       switch model.settingsSelection {
       case .general, nil:
@@ -108,7 +110,6 @@ private struct GeneralSettings: View {
       setGlobalShortcuts: model.setGlobalShortcuts,
       openLoginItems: SMAppService.openSystemSettingsLoginItems)
       .navigationTitle("General")
-      .navigationSubtitle("One VPN on at a time, so routes and DNS never fight")
       .onAppear { model.refreshHelperStatus() }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
         model.refreshHelperStatus()
