@@ -145,7 +145,9 @@ public enum ControlSocket {
   static func connect(to path: String) -> Result<Int32, POSIXError> {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return .failure(POSIXError.current) }
-    guard withAddress(path, { Darwin.connect(fd, $0, $1) }) == 0, configure(fd) else {
+    // Configured before connecting: once the other side hangs up, Darwin refuses `setsockopt` with
+    // EINVAL, and an app that took the connection would look like one that isn't running.
+    guard configure(fd), withAddress(path, { Darwin.connect(fd, $0, $1) }) == 0 else {
       let error = POSIXError.current
       close(fd)
       return .failure(error)
