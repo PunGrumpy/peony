@@ -44,7 +44,7 @@ const states: {
     title: "Connected",
   },
   {
-    body: "When a tunnel won’t come up, Peony reads the client’s log and says why, in a sentence, with the log one click away.",
+    body: "When a tunnel won’t come up, Peony reads the client’s log and says why, in a sentence. The full log is in Settings.",
     filled: 0,
     name: "failed",
     title: "Failed",

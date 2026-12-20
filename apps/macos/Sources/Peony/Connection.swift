@@ -222,7 +222,7 @@ final class Connection {
 
   // MARK: Adopt
 
-  private static let lastProfileKey = "lastProfileID"
+  static let lastProfileKey = "lastProfileID"
 
   /// Picks up a tunnel that's already running: one Peony started before it was quit,
   /// crashed or updated, or a NetBird or Tailscale connection made elsewhere. Without this the panel

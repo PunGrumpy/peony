@@ -1,7 +1,8 @@
+import AppKit
 import SwiftUI
 
-/// The menu bar panel, laid out like the system's own: a title that says what's happening, flat
-/// rows under section names, hairlines between sections, and the app's commands as rows at the foot.
+/// The menu bar panel, laid out like the system's Wi-Fi panel: a title with one switch, the VPNs
+/// with their state in their own rows, and the app's commands at the foot.
 public struct PanelView: View {
   let state: PanelState
   let actions: PanelActions
@@ -18,23 +19,25 @@ public struct PanelView: View {
           .padding(.horizontal, Panel.margin)
           .padding(.bottom, 8)
       } else {
-        Hero(state: state, actions: actions)
+        Header(state: state, setOn: { $0 ? turnOn() : actions.disconnect() })
           .padding(.horizontal, Panel.margin)
-          .padding(.bottom, 4)
 
         PanelDivider()
-        HStack {
-          SectionLabel(text: "VPNs")
-          Spacer()
-          if state.isLive, let readyIn = state.readyIn {
-            Text(readyIn).font(Typeface.caption).foregroundStyle(Brand.muted)
-          }
+        if let failure = state.connection.failure {
+          FailureNotice(failure: failure, name: state.activeRoute?.name ?? "VPN", actions: actions)
+            .padding(.horizontal, Panel.margin)
+            .padding(.top, 2)
+          PanelDivider()
         }
-        .padding(.horizontal, Panel.margin)
-        .padding(.top, 2)
-        .padding(.bottom, 4)
-        if state.routes.count > 6 {
-          ScrollView { routes }.frame(height: 250)
+        // Every VPN with a shortcut shows at once. Past that, half a row says there's more below.
+        if state.routes.count > 9 {
+          ScrollViewReader { list in
+            ScrollView { routes }
+              .frame(height: 9.5 * Panel.routeHeight)
+              // Opens at the VPN in use, and follows a switch to one that's out of sight.
+              .onAppear { if let routeInUse { list.scrollTo(routeInUse, anchor: .center) } }
+              .onChange(of: routeInUse) { if let routeInUse { list.scrollTo(routeInUse) } }
+          }
         } else {
           routes
         }
@@ -43,10 +46,16 @@ public struct PanelView: View {
           // The panel grows to fit at once, so only a fade is left to animate.
           VStack(alignment: .leading, spacing: 0) {
             PanelDivider()
-            SectionLabel(text: "Host checks")
-              .padding(.horizontal, Panel.margin)
-              .padding(.top, 2)
-              .padding(.bottom, 4)
+            HStack {
+              SectionLabel(text: "Host checks")
+              Spacer()
+              if let readyIn = state.readyIn {
+                Text(readyIn).font(.subheadline).foregroundStyle(Brand.muted)
+              }
+            }
+            .padding(.horizontal, Panel.margin)
+            .padding(.top, 2)
+            .padding(.bottom, 4)
             if state.destinations.count > 4 {
               ScrollView { DestinationList(destinations: state.destinations) }.frame(height: 108)
             } else {
@@ -58,38 +67,47 @@ public struct PanelView: View {
       }
 
       PanelDivider()
-      if !state.routes.isEmpty {
-        CommandRow(title: "Add VPN…", shortcut: "⌘N", action: actions.addVPN)
-          .keyboardShortcut("n")
-      }
-      CommandRow(title: "Settings…", shortcut: "⌘,", action: actions.openSettings)
+      CommandRow(title: "Settings…", action: actions.openSettings)
         .keyboardShortcut(",")
-      CommandRow(title: "Show Log", shortcut: "⌘L", action: actions.showLog)
-        .keyboardShortcut("l")
-      CommandRow(title: "Quit Peony", shortcut: "⌘Q", action: actions.quit)
+      CommandRow(title: "Quit Peony", action: actions.quit)
         .keyboardShortcut("q")
     }
     .padding(.top, 12)
     .padding(.bottom, Panel.rowInset)
     .frame(width: 320, alignment: .leading)
-    .background(Brand.paper.opacity(0.45))
-    .background(.regularMaterial)
-    .foregroundStyle(Brand.ink)
+    // No background: the menu bar panel's window draws the system's own material.
   }
 
   private var routes: some View {
-    VStack(spacing: 0) {
-      ForEach(Array(state.routes.enumerated()), id: \.element.id) { index, route in
-        RouteRow(route: route, state: state.state(of: route), isNext: route.id == state.nextRouteID,
-                 shortcut: index < 9 ? index + 1 : nil, locked: state.isBusy,
-                 connect: {
-                   if state.state(of: route).failure?.fix == .signInToNetBird {
-                     actions.fix(.signInToNetBird)
-                   } else {
-                     actions.connect(route.id)
-                   }
-                 })
+    let rows = Array(state.routes.enumerated())
+    return VStack(spacing: 0) {
+      // Always built, so ⌘1 to ⌘9 work wherever the list is scrolled to.
+      ForEach(rows.prefix(9), id: \.element.id) { row(index: $0, route: $1) }
+      LazyVStack(spacing: 0) {
+        ForEach(rows.dropFirst(9), id: \.element.id) { row(index: $0, route: $1) }
       }
+    }
+  }
+
+  private func row(index: Int, route: Route) -> some View {
+    RouteRow(route: route, state: state.state(of: route), isNext: route.id == state.nextRouteID,
+             shortcut: index < 9 ? index + 1 : nil, locked: state.isBusy,
+             readyIn: state.readyIn, since: state.connectedSince, timerPausedAt: state.timerPausedAt,
+             connect: { connect(route) }, edit: { actions.edit(route.id) })
+  }
+
+  private var routeInUse: UUID? { state.nextRouteID ?? state.activeRouteID }
+
+  /// The switch picks up where you left off, as Wi-Fi's does.
+  private func turnOn() {
+    if let route = state.preferredRoute { connect(route) }
+  }
+
+  private func connect(_ route: Route) {
+    if state.state(of: route).failure?.fix == .signInToNetBird {
+      actions.fix(.signInToNetBird)
+    } else {
+      actions.connect(route.id)
     }
   }
 }
@@ -98,15 +116,14 @@ public struct PanelView: View {
 private enum Panel {
   static let margin: CGFloat = 14
   static let rowInset: CGFloat = 5
+  static let routeHeight: CGFloat = 38
   static let rowShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
 }
 
 /// A hairline between sections, as wide as the text.
 private struct PanelDivider: View {
   var body: some View {
-    Rectangle()
-      .fill(Brand.hairline)
-      .frame(height: 1)
+    Divider()
       .padding(.horizontal, Panel.margin)
       .padding(.vertical, 6)
   }
@@ -119,7 +136,7 @@ private struct RowButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .padding(.horizontal, Panel.margin - Panel.rowInset)
-      .background(Panel.rowShape.fill(Brand.ink.opacity(configuration.isPressed ? 0.12 : hovering ? 0.07 : 0)))
+      .background(Panel.rowShape.fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hovering ? 0.08 : 0)))
       .contentShape(Rectangle())
       .padding(.horizontal, Panel.rowInset)
   }
@@ -134,120 +151,106 @@ private struct Welcome: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Add your first VPN")
-        .font(Typeface.headline)
+        .font(.headline)
       Text("FortiGate, AnyConnect, GlobalProtect, OpenVPN, WireGuard, NetBird or Tailscale. Peony keeps one on at a time and tells you when your servers are reachable.")
-        .font(Typeface.body)
+        .font(.body)
         .foregroundStyle(Brand.muted)
         .fixedSize(horizontal: false, vertical: true)
-      PillButton(title: "Add VPN", style: .primary, action: addVPN)
+      Button("Add VPN…", action: addVPN)
+        .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
         .padding(.top, 4)
     }
   }
 }
 
-// MARK: - Hero
+// MARK: - Header
 
-private struct Hero: View {
+private struct Header: View {
   let state: PanelState
-  let actions: PanelActions
+  let setOn: (Bool) -> Void
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      // The title row holds the one control, where the system's panels keep their switch.
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(headline)
-          .font(Typeface.headline)
-          .lineLimit(2)
-          .fixedSize(horizontal: false, vertical: true)
-        Spacer(minLength: 0)
-        switch state.connection {
-        case .on:
-          PillButton(title: "Disconnect", style: .quiet, action: actions.disconnect)
-            .keyboardShortcut("0")
-            .fixedSize()
-        case .connecting:
-          PillButton(title: "Cancel", style: .quiet, action: actions.disconnect)
-            .keyboardShortcut(.cancelAction)
-            .fixedSize()
-        case .off, .disconnecting, .failed:
-          EmptyView()
-        }
-      }
-      // As tall as the button in every state, so the list below stays put.
-      .frame(minHeight: 24)
-      detail
-        .font(Typeface.body)
+    HStack {
+      Text("VPN")
+        .font(.headline)
+        .accessibilityAddTraits(.isHeader)
+      Spacer()
+      Toggle("VPN", isOn: Binding(get: { isOn }, set: setOn))
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .labelsHidden()
+        .keyboardShortcut(shortcut)
+        .disabled(state.connection == .disconnecting)
+        .help(hint)
+        .accessibilityHint(hint)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: 24)
   }
 
-  private var name: String { state.activeRoute?.name ?? "VPN" }
+  /// A switch between VPNs is still on: the next one is coming up.
+  private var isOn: Bool { state.connection.wantsOn || state.nextRoute != nil }
 
-  private var headline: String {
+  private var shortcut: KeyboardShortcut? {
     switch state.connection {
-    case .connecting: "Connecting to \(name)"
-    case .disconnecting: state.nextRoute.map { "Switching to \($0.name)" } ?? "Disconnecting"
-    case .on: "Connected to \(name)"
-    case .failed(let failure) where failure.fix == .signInToNetBird: "Sign in to \(name)"
-    case .failed(let failure): failure.wasConnected ? "Disconnected from \(name)" : "Couldn't connect to \(name)"
-    case .off: "Not connected"
+    case .on: KeyboardShortcut("0")
+    case .connecting: .cancelAction
+    case .off, .disconnecting, .failed: nil
     }
   }
 
-  @ViewBuilder private var detail: some View {
+  private var hint: String {
     switch state.connection {
-    case .on(let address):
-      HStack(spacing: 6) {
-        LiveDot()
-        Text(address.isEmpty ? "Online" : address)
-          .textSelection(.enabled)
-          .lineLimit(1)
-          .truncationMode(.middle)
-        if let since = state.connectedSince {
-          Text("·").foregroundStyle(Brand.muted)
-          Text(timerInterval: since...Date.distantFuture, pauseTime: state.timerPausedAt, countsDown: false)
-            .foregroundStyle(Brand.muted)
-            .lineLimit(1)
-        }
-      }
-      .monospacedDigit()
-    case .failed(let failure):
-      VStack(alignment: .leading, spacing: 10) {
-        Text(failure.message)
-          .font(Typeface.body)
-          .foregroundStyle(Brand.muted)
-          .fixedSize(horizontal: false, vertical: true)
-        HStack(spacing: 8) {
-          if let fix = failure.fix {
-            PillButton(title: fix.title, style: .primary) { actions.fix(fix) }
-              .keyboardShortcut(.defaultAction)
-            PillButton(title: "Try again", style: .quiet, action: actions.retry)
-          } else {
-            PillButton(title: "Try again", style: .primary, action: actions.retry)
-              .keyboardShortcut(.defaultAction)
-          }
-        }
-      }
-    case .connecting:
-      Text("Setting up the connection…")
-        .foregroundStyle(Brand.muted)
-    case .disconnecting:
-      Text("Disconnecting from \(name)…")
-        .lineLimit(1)
-        .foregroundStyle(Brand.muted)
-    case .off:
-      Text("Choose a VPN to connect.")
-        .foregroundStyle(Brand.muted)
+    case .on: "Disconnect from \(state.activeRoute?.name ?? "VPN")"
+    case .connecting: "Stop connecting"
+    case .disconnecting: ""
+    case .off, .failed: state.preferredRoute.map { "Connect to \($0.name)" } ?? ""
     }
   }
 }
 
-private struct LiveDot: View {
+/// What went wrong and the way out, above the list so it shows wherever the VPN is in it.
+private struct FailureNotice: View {
+  let failure: TunnelFailure
+  let name: String
+  let actions: PanelActions
+
   var body: some View {
-    Circle()
-      .fill(Brand.rose)
-      .frame(width: 7, height: 7)
-      .accessibilityHidden(true)
+    VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.headline)
+          .lineLimit(2)
+        Text(failure.message)
+          .font(.body)
+          .foregroundStyle(Brand.muted)
+          // A client's own output can run to pages. The VPN's page in Settings shows all of it.
+          .lineLimit(4)
+          .help(failure.message)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        if let fix = failure.fix {
+          Button(fix.title) { actions.fix(fix) }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+          if fix != .signInToNetBird {
+            Button("Try Again", action: actions.retry)
+          }
+        } else {
+          Button("Try Again", action: actions.retry)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.bottom, 4)
+  }
+
+  private var title: String {
+    if failure.fix == .signInToNetBird { return "Sign in to \(name)" }
+    return failure.wasConnected ? "Disconnected from \(name)" : "Couldn't connect to \(name)"
   }
 }
 
@@ -259,7 +262,11 @@ private struct RouteRow: View {
   let isNext: Bool
   let shortcut: Int?
   let locked: Bool
+  let readyIn: String?
+  let since: Date?
+  let timerPausedAt: Date?
   let connect: () -> Void
+  let edit: () -> Void
 
   @State private var hovering = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -267,64 +274,99 @@ private struct RouteRow: View {
   var body: some View {
     Button(action: connect) {
       HStack(spacing: 8) {
-        // Filled with the accent when this is the one that's on, as the system fills a joined network's.
+        // Filled with the accent once this is the one that's on, as the system fills a joined network's.
         Image(systemName: route.symbol)
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(isActive ? Color.white : Brand.ink.opacity(0.75))
+          .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
           .frame(width: 26, height: 26)
-          .background(isActive ? Brand.rose : Brand.hairline, in: Circle())
+          .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Circle())
 
         VStack(alignment: .leading, spacing: 0) {
           Text(route.name)
-            .font(Typeface.body)
-            .lineLimit(1)
-          Text(route.endpoint)
-            .font(Typeface.caption)
+            .font(.body)
+          detail
+            .font(.subheadline)
             .foregroundStyle(Brand.muted)
-            .lineLimit(1)
-            .truncationMode(.middle)
         }
+        .lineLimit(1)
 
         Spacer(minLength: 8)
-        tag.fixedSize()
+        trailing
       }
       .opacity(isUnavailable ? 0.5 : 1)
       .animation(reduceMotion ? nil : Motion.standard, value: isUnavailable)
-      .padding(.vertical, 4)
+      .frame(height: Panel.routeHeight)
     }
-    .buttonStyle(RowButtonStyle(hovering: hovering && !locked && !isActive))
-    .disabled(locked || state.address != nil)
+    .buttonStyle(RowButtonStyle(hovering: hovering && canConnect))
+    .disabled(!canConnect)
     .onHover { hovering = $0 }
-    .modifier(ShortcutModifier(number: shortcut))
+    .keyboardShortcut(shortcut.map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
+    .contextMenu {
+      if let address = state.address, !address.isEmpty {
+        Button("Copy IP Address") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(address, forType: .string)
+        }
+      }
+      Button("Edit VPN…", action: edit)
+    }
+    .help(tooltip)
     .accessibilityLabel("\(route.name), \(accessibilityStatus)")
     .accessibilityHint(accessibilityHint)
   }
 
-  private var isActive: Bool { state.wantsOn }
+  /// Everything the row may have cut short.
+  private var tooltip: String {
+    [route.name, route.endpoint, state.address, isOn ? readyIn : nil]
+      .compactMap { $0 }
+      .filter { !$0.isEmpty }
+      .joined(separator: "\n")
+  }
+
+  private var isOn: Bool { state.address != nil }
+  private var canConnect: Bool { !locked && !isOn }
+
+  /// The panel is busy with another row, so this one can't be picked until it's done.
+  private var isUnavailable: Bool { locked && !isNext && state == .off }
+
+  /// Where the VPN goes, or what it's doing while it's the one in use. Always words, never colour alone.
+  @ViewBuilder private var detail: some View {
+    switch state {
+    case .on(let address):
+      let status = address.isEmpty ? "Connected" : "Connected · \(address)"
+      // The address is there to be read, so the timer goes first when both don't fit.
+      ViewThatFits(in: .horizontal) {
+        if let since {
+          // One text, so it keeps its order in a right-to-left layout.
+          Text("\(status) · \(Text(timerInterval: since...Date.distantFuture, pauseTime: timerPausedAt, countsDown: false))")
+        }
+        Text(status).truncationMode(.middle)
+      }
+      .monospacedDigit()
+    case .connecting: Text("Connecting…")
+    case .disconnecting: Text("Disconnecting…")
+    case .failed(let failure) where failure.fix == .signInToNetBird: Text("Sign-in required")
+    case .failed(let failure):
+      Text("\(Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(.orange)) \(failure.wasConnected ? "Connection dropped" : "Couldn't connect")")
+    case .off where isNext: Text("Connecting next…")
+    // An OpenVPN config can leave it out, and then the name stands alone.
+    case .off where route.endpoint.isEmpty: EmptyView()
+    case .off: Text(route.endpoint).truncationMode(.middle)
+    }
+  }
+
+  @ViewBuilder private var trailing: some View {
+    if state.isBusy {
+      ProgressView().controlSize(.small)
+    } else if hovering, canConnect, let shortcut {
+      // Only under the pointer, so a resting list is names and addresses.
+      Text("⌘\(shortcut)").font(.subheadline).foregroundStyle(Brand.muted)
+    }
+  }
 
   private var accessibilityHint: String {
     if state.failure?.fix == .signInToNetBird { return "Opens your browser to sign in" }
-    return locked || isActive ? "" : "Connects to \(route.name)"
-  }
-
-  /// The panel is busy with another row, so this one can't be picked until it's done.
-  private var isUnavailable: Bool { locked && !isActive && !isNext && state == .off }
-
-  @ViewBuilder private var tag: some View {
-    switch state {
-    case .on:
-      Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Brand.rose)
-    case .connecting: Tag(text: "Joining", color: Brand.muted)
-    case .disconnecting: Tag(text: "Leaving", color: Brand.muted)
-    case .failed(let failure) where failure.fix == .signInToNetBird:
-      Tag(text: "Sign In", color: Brand.muted)
-    case .failed(let failure): Tag(text: failure.wasConnected ? "Dropped" : "Failed", color: Brand.warning)
-    case .off where isNext: Tag(text: "Next", color: Brand.muted)
-    case .off:
-      if let shortcut, !isUnavailable {
-        Text("⌘\(shortcut)").font(Typeface.caption).foregroundStyle(Brand.muted)
-      }
-    }
+    return canConnect ? "Connects to \(route.name)" : ""
   }
 
   private var accessibilityStatus: String {
@@ -340,45 +382,18 @@ private struct RouteRow: View {
   }
 }
 
-private struct ShortcutModifier: ViewModifier {
-  let number: Int?
-
-  func body(content: Content) -> some View {
-    if let number {
-      content.keyboardShortcut(KeyEquivalent(Character(String(number))))
-    } else {
-      content
-    }
-  }
-}
-
-private struct Tag: View {
-  let text: String
-  let color: Color
-
-  var body: some View {
-    Text(text)
-      .font(Typeface.caption.weight(.medium))
-      .foregroundStyle(color)
-  }
-}
-
-/// One of the app's commands, as a row at the foot of the panel with its shortcut beside it.
+/// One of the app's commands, as a row at the foot of the panel.
 private struct CommandRow: View {
   let title: String
-  let shortcut: String
   let action: () -> Void
   @State private var hovering = false
 
   var body: some View {
     Button(action: action) {
-      HStack {
-        Text(title)
-        Spacer()
-        Text(shortcut).foregroundStyle(Brand.muted)
-      }
-      .font(Typeface.body)
-      .frame(height: 24)
+      Text(title)
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 24)
     }
     .buttonStyle(RowButtonStyle(hovering: hovering))
     .onHover { hovering = $0 }
@@ -402,7 +417,7 @@ private struct DestinationList: View {
         reachability(destination.reachability)
           .monospacedDigit()
       }
-      .font(Typeface.body)
+      .font(.body)
       .frame(height: 24)
       .padding(.horizontal, Panel.margin)
     }
@@ -411,38 +426,15 @@ private struct DestinationList: View {
   @ViewBuilder private func reachability(_ value: DestinationStatus.Reachability) -> some View {
     switch value {
     case .checking:
-      Text("checking…").foregroundStyle(Brand.muted)
+      Text("Checking…").foregroundStyle(Brand.muted)
     case .reachable(let ms):
-      HStack(spacing: 6) {
-        LiveDot()
-        Text("\(ms) ms")
-      }
+      Text("\(ms) ms").foregroundStyle(Brand.muted)
     case .unreachable:
-      Text("unreachable").foregroundStyle(Brand.warning)
+      // The colour is on the symbol only: the system's orange is too light to read as text.
+      HStack(spacing: 4) {
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+        Text("Unreachable")
+      }
     }
-  }
-}
-
-// MARK: - Controls
-
-struct PillButton: View {
-  enum Style { case primary, quiet }
-
-  let title: String
-  let style: Style
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      Text(title)
-        .font(Typeface.caption.weight(.medium))
-        .padding(.horizontal, 11)
-        .padding(.vertical, 5)
-        .foregroundStyle(style == .primary ? Brand.paper : Brand.ink)
-        .background(
-          Capsule().fill(style == .primary ? AnyShapeStyle(Brand.ink) : AnyShapeStyle(Brand.chip))
-        )
-    }
-    .buttonStyle(PressableStyle())
   }
 }

@@ -3,6 +3,8 @@
 //
 //   peony-snapshots panels <dir>   every panel state and Settings pane, light and dark
 //   peony-snapshots icon <dir>     AppIcon.iconset and a 1024px preview
+//   peony-snapshots gallery        a window to flip between demo and worst-case data
+//   peony-snapshots break <dir>    every surface with every dataset
 //   peony-snapshots contrast       the palette's contrast ratios; exits 1 if text misses its floor
 import AppKit
 import PeonyCore
@@ -11,6 +13,7 @@ import SwiftUI
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let mode = arguments.first ?? "panels"
+if mode == "gallery" { Gallery.run() }
 let output = URL(filePath: arguments.dropFirst().first ?? "Design/snapshots")
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
@@ -46,12 +49,15 @@ let lab = Route(name: "Lab", kind: .netBird, endpoint: "netbird.acme.co")
 let client = Route(name: "Client", kind: .openConnect, endpoint: "connect.client.com")
 let home = Route(name: "Home", kind: .wireGuard, endpoint: "peony0")
 let routes = [work, lab, client, home]
+// More than the panel shows at once, so its list scrolls.
+let manyRoutes = (1...12).map { Route(name: "Site \($0)", kind: .forti, endpoint: "vpn-\($0).acme.co") }
 let since = Date(timeIntervalSince1970: 1_700_000_000)
 let pausedAt = since.addingTimeInterval(754)
 
 let states: [(String, PanelState)] = [
   ("welcome", PanelState()),
   ("off", PanelState(routes: routes)),
+  ("off-many", PanelState(routes: manyRoutes)),
   ("connecting", PanelState(routes: routes, activeRouteID: work.id, connection: .connecting)),
   ("switching", PanelState(routes: routes, activeRouteID: work.id, nextRouteID: lab.id, connection: .disconnecting)),
   ("sign-in", PanelState(routes: routes, activeRouteID: lab.id, connection: .failed(.netBirdSignIn))),
@@ -128,19 +134,16 @@ if mode == "icon" {
 }
 
 if mode == "contrast" {
-  // Apple's floor for text up to 17 points. Rose is the brand's accent and is only reported.
-  let appearances: [(label: String, name: NSAppearance.Name, text: Double, accent: Double?)] = [
-    ("light", .aqua, 4.5, nil),
-    ("dark", .darkAqua, 4.5, nil),
-  ]
-  // What the panel draws: text on paper, a quiet button's ink on its wash, a primary button's paper on ink.
+  // Apple's floor for text up to 17 points.
+  let floor = 4.5
+  let appearances: [(label: String, name: NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
+  // What the panel draws, over the window background its material is nearest to, and the log.
   let pairs = [
-    ("muted", "paper"), ("ink", "paper"), ("warning", "paper"),
-    ("ink", "button"), ("paper", "ink"), ("rose", "paper"),
+    ("primary", "window"), ("muted", "window"), ("primary", "page"),
   ]
   let palette = [
-    "ink": Brand.ink, "paper": Brand.paper, "chip": Brand.chip,
-    "muted": Brand.muted, "rose": Brand.rose, "warning": Brand.warning,
+    "primary": Color.primary, "window": Color(nsColor: .windowBackgroundColor),
+    "muted": Brand.muted, "page": Color(nsColor: .textBackgroundColor),
   ]
 
   func luminance(_ rgb: [Double]) -> Double {
@@ -157,17 +160,15 @@ if mode == "contrast" {
         rgba[name] = [srgb.redComponent, srgb.greenComponent, srgb.blueComponent, srgb.alphaComponent].map(Double.init)
       }
     }
-    // A quiet button is chip drawn over paper.
-    let chip = rgba["chip"]!, paper = rgba["paper"]!
-    rgba["button"] = (0..<3).map { chip[$0] * chip[3] + paper[$0] * (1 - chip[3]) }
-
     for (text, background) in pairs {
-      let (a, b) = (luminance(rgba[text]!), luminance(rgba[background]!))
+      // The system's label colours are see-through, so lay the text over its background first.
+      let (over, under) = (rgba[text]!, rgba[background]!)
+      let drawn = (0..<3).map { over[$0] * over[3] + under[$0] * (1 - over[3]) }
+      let (a, b) = (luminance(drawn), luminance(under))
       let ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
-      let floor = text == "rose" ? appearance.accent : appearance.text
-      let fails = floor.map { ratio < $0 } ?? false
+      let fails = ratio < floor
       if fails { passes = false }
-      let verdict = floor.map { fails ? "under \($0)" : "≥ \($0)" } ?? "no floor"
+      let verdict = fails ? "under \(floor)" : "≥ \(floor)"
       print(appearance.label.padding(toLength: 16, withPad: " ", startingAt: 0)
         + "\(text) on \(background)".padding(toLength: 20, withPad: " ", startingAt: 0)
         + String(format: "%6.2f  ", ratio) + verdict)
@@ -176,11 +177,29 @@ if mode == "contrast" {
   exit(passes ? 0 : 1)
 }
 
-for (name, state) in states {
-  for dark in [false, true] {
-    let file = output.appending(path: "panel-\(name)-\(dark ? "dark" : "light").png")
-    render(PanelView(state: state, actions: PanelActions()), dark: dark, to: file)
+if mode == "break" {
+  _ = NSApplication.shared
+  for dataset in Dataset.allCases {
+    let name = "\(dataset)"
+    for dark in [false, true] {
+      renderInWindow(DatasetView(dataset: dataset, surface: .panel), dark: dark,
+                     to: output.appending(path: "break-panel-\(name)-\(dark ? "dark" : "light").png"))
+    }
+    renderInWindow(DatasetView(dataset: dataset, surface: .panel).environment(\.layoutDirection, .rightToLeft), dark: false,
+                   to: output.appending(path: "break-panel-\(name)-rtl.png"))
+    renderInWindow(DatasetView(dataset: dataset, surface: .panel), dark: false, highContrast: true,
+                   to: output.appending(path: "break-panel-\(name)-contrast.png"))
+    for surface in DatasetView.Surface.allCases where surface != .panel {
+      for dark in [false, true] {
+        renderInWindow(DatasetView(dataset: dataset, surface: surface), dark: dark,
+                       to: output.appending(path: "break-\(surface)-\(name)-\(dark ? "dark" : "light").png"))
+      }
+    }
   }
+  render(HStack(spacing: 4) {
+    MenuBarLabel(filledPetals: PeonyMark.shapeCount, title: MenuBarLabel.shortened(Dataset.worstRoutes[0].name), status: "")
+  }.font(.system(size: 13)).padding(5).background(Color(white: 0.93)), dark: false, to: output.appending(path: "break-menubar.png"))
+  exit(0)
 }
 
 // The menu bar item in each state, on a light and a dark bar.
@@ -201,10 +220,12 @@ for dark in [false, true] {
 // Settings panes. Forms are AppKit controls, which ImageRenderer can't draw, so these go
 // through a window that never comes on screen. cacheDisplay draws only the view, so the
 // window's background goes under it, or a pane's unfilled parts come out see-through.
-@MainActor func renderInWindow(_ view: some View, size: CGSize, dark: Bool, to url: URL) {
+// Without a size, the window takes the view's own.
+@MainActor func renderInWindow(_ view: some View, size: CGSize? = nil, dark: Bool, highContrast: Bool = false, to url: URL) {
   let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+  let size = size ?? host.fittingSize
   let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-  window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+  window.appearance = NSAppearance(named: highContrast ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua) : (dark ? .darkAqua : .aqua))
   window.contentView = host
   // A turn of the run loop lets the form lay out and its fields load their values.
   RunLoop.main.run(until: .now + 0.3)
@@ -215,6 +236,15 @@ for dark in [false, true] {
 }
 
 _ = NSApplication.shared
+// The panel draws no background of its own, so here it sits on the window's instead of the menu bar's material.
+// The tint is macOS's default accent, so a render doesn't depend on the colour chosen on the Mac that made it.
+for (name, state) in states {
+  for dark in [false, true] {
+    renderInWindow(PanelView(state: state, actions: PanelActions()).tint(.blue), dark: dark,
+                   to: output.appending(path: "panel-\(name)-\(dark ? "dark" : "light").png"))
+  }
+}
+
 let cli = "/Applications/Peony.app/Contents/Helpers/peony"
 let office = Profile(
   name: "Office",
@@ -248,9 +278,10 @@ let panes: [(String, CGSize, AnyView)] = [
       .init(agent: .codex, isInstalled: false, install: AgentSetup.install(.codex, cli: cli)),
       .init(agent: .cursor, isInstalled: true, install: AgentSetup.install(.cursor, cli: cli)),
     ]))),
-  ("edit", CGSize(width: 540, height: 640), AnyView(ProfileForm(
+  ("edit", CGSize(width: 540, height: 680), AnyView(ProfileForm(
     draft: .constant(ProfileDraft(office, hasSavedSecret: true)), isNew: false, revealsAllProblems: true,
-    missingTool: nil, deletion: deletion))),
+    missingTool: nil, status: ProfileForm.Status(state: .on(address: "10.122.0.8"), isLocked: false, setOn: { _ in }),
+    deletion: deletion))),
   ("edit-errors", CGSize(width: 540, height: 820), AnyView(ProfileForm(
     draft: .constant(broken), isNew: false, revealsAllProblems: true, missingTool: nil, deletion: deletion))),
   ("add", CGSize(width: 500, height: 480), AnyView(AddVPNSheet(draft: .constant(ProfileDraft()), missingTool: nil))),

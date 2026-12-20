@@ -71,6 +71,7 @@ final class AppModel {
       },
       activeRouteID: connection.profileID,
       nextRouteID: connection.nextProfileID,
+      lastRouteID: UserDefaults.standard.string(forKey: Connection.lastProfileKey).flatMap(UUID.init),
       connection: connection.state,
       connectedSince: connection.since,
       readyIn: connection.timing?.readyText,
@@ -82,20 +83,21 @@ final class AppModel {
   /// and the state in words for VoiceOver.
   var menuBar: (petals: Int, title: String?, alert: Bool, status: String) {
     let name = connection.profileID.flatMap { store.profile($0)?.name }
+    let title = name.map(MenuBarLabel.shortened)
     let vpn = name ?? "VPN"
     switch connection.state {
-    case .on: return (PeonyMark.shapeCount, name, false, "Peony, connected to \(vpn)")
-    case .connecting: return (bloomStep, name.map { "\($0)…" }, false, "Peony, connecting to \(vpn)")
+    case .on: return (PeonyMark.shapeCount, title, false, "Peony, connected to \(vpn)")
+    case .connecting: return (bloomStep, title.map { "\($0)…" }, false, "Peony, connecting to \(vpn)")
     case .disconnecting:
       let next = connection.nextProfileID.flatMap { store.profile($0)?.name }
-      return (bloomStep, next.map { "\($0)…" }, false, next.map { "Peony, connecting to \($0)" } ?? "Peony, disconnecting")
+      return (bloomStep, next.map { "\(MenuBarLabel.shortened($0))…" }, false, next.map { "Peony, connecting to \($0)" } ?? "Peony, disconnecting")
     case .off: return (0, nil, false, "Peony, not connected")
     case .failed(let failure):
       return (0, nil, true, failure.wasConnected ? "Peony, disconnected from \(vpn)" : "Peony, couldn't connect to \(vpn)")
     }
   }
 
-  func actions(openSettings: @escaping () -> Void, openLog: @escaping () -> Void) -> PanelActions {
+  func actions(openSettings: @escaping () -> Void) -> PanelActions {
     PanelActions(
       connect: { [weak self] id in self?.connect(id) },
       disconnect: { [weak self] in self?.disconnect() },
@@ -108,13 +110,27 @@ final class AppModel {
         self?.isAddingVPN = true
         openSettings()
       },
+      edit: { [weak self] id in
+        self?.settingsSelection = .profile(id)
+        openSettings()
+      },
       openSettings: openSettings,
-      showLog: openLog,
       quit: { NSApp.terminate(nil) }
     )
   }
 
   // MARK: Connecting
+
+  /// The switch on a VPN's page in Settings.
+  func setOn(_ isOn: Bool, _ id: UUID) {
+    if !isOn {
+      disconnect()
+    } else if connection.profileID == id, connection.state.failure?.fix == .signInToNetBird {
+      connect(id, netBirdLogin: .interactive)
+    } else {
+      connect(id)
+    }
+  }
 
   /// Returns the work it started, so a waiting `peony` request knows when the tunnel shows this attempt.
   @discardableResult

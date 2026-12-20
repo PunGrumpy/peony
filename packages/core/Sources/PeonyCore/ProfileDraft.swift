@@ -163,8 +163,7 @@ public struct ProfileDraft: Equatable, Sendable {
       return false
     }
 
-    let trimmedName = name.trimmingCharacters(in: .whitespaces)
-    _ = required(.name, trimmedName)
+    let validName = required(.name, name) ? check(.name) { try Validation.profileName(name) } : nil
 
     var kind: Profile.Kind?
     var secretToSave: String?
@@ -223,8 +222,8 @@ public struct ProfileDraft: Equatable, Sendable {
       problems[.hosts] = "“\(bad)” isn't a host or host:port."
     }
 
-    guard problems.isEmpty, let kind else { return (nil, problems) }
-    let profile = Profile(id: id, name: trimmedName, kind: kind, destinations: destinations)
+    guard problems.isEmpty, let kind, let validName else { return (nil, problems) }
+    let profile = Profile(id: id, name: validName, kind: kind, destinations: destinations)
     return (Saved(profile: profile, secret: secretToSave, openVPNPassword: openVPNPasswordToSave), [:])
   }
 

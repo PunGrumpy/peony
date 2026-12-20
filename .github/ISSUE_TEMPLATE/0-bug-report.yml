@@ -82,4 +82,4 @@ body:
       label: Log
       render: shell
       description: |
-        Open the panel and click **Log**, then paste what it shows. Remove hostnames, usernames, and addresses you don't want to share. Peony never logs your password, but the VPN client may print your username or your server's name.
+        In Peony Settings › General, click **Show Log…**, then paste what it shows. Remove hostnames, usernames, and addresses you don't want to share. Peony never logs your password, but the VPN client may print your username or your server's name.

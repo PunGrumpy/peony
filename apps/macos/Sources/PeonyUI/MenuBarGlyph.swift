@@ -21,6 +21,16 @@ public struct MenuBarLabel: View {
     self.status = status
   }
 
+  /// A name at most 20 characters long, cut in the middle, because names often differ at the end.
+  /// macOS hides a menu bar item that takes too much room.
+  public static func shortened(_ name: String) -> String {
+    let line = name.split(whereSeparator: \.isNewline).joined(separator: " ")
+    guard line.count > 20 else { return line }
+    let start = line.prefix(11).trimmingCharacters(in: .whitespaces)
+    let end = line.suffix(8).trimmingCharacters(in: .whitespaces)
+    return "\(start)…\(end)"
+  }
+
   public var body: some View {
     // MenuBarExtra renders an Image + Text label as icon and title, like the system's own items.
     Image(nsImage: MenuBarGlyph.image(filledPetals: filledPetals, alert: alert))

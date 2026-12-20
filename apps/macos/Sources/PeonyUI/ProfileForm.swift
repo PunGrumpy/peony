@@ -40,13 +40,50 @@ public struct ProfileForm: View {
     }
   }
 
+  /// Whether a saved VPN is on, and the switch for it.
+  public struct Status {
+    let state: TunnelState
+    /// Another VPN is mid-switch, or this one has edits a connect wouldn't use.
+    let isLocked: Bool
+    let setOn: (Bool) -> Void
+
+    public init(state: TunnelState, isLocked: Bool, setOn: @escaping (Bool) -> Void) {
+      self.state = state
+      self.isLocked = isLocked
+      self.setOn = setOn
+    }
+
+    var title: String {
+      switch state {
+      case .off: "Not connected"
+      case .connecting: "Connecting…"
+      case .disconnecting: "Disconnecting…"
+      case .on: "Connected"
+      case .failed(let failure) where failure.fix == .signInToNetBird: "Sign-in required"
+      case .failed(let failure): failure.wasConnected ? "Connection dropped" : "Couldn't connect"
+      }
+    }
+
+    var detail: String? {
+      switch state {
+      case .on(let address): address.isEmpty ? nil : address
+      case .failed(let failure) where failure.fix == .signInToNetBird: "Turn this on to sign in from your browser."
+      case .failed(let failure): failure.message
+      case .off, .connecting, .disconnecting: nil
+      }
+    }
+  }
+
   @Binding var draft: ProfileDraft
   let isNew: Bool
   /// Show every problem at once. Off while adding until Add is pressed, so a field's problem waits until you leave it.
   let revealsAllProblems: Bool
+  /// Each change goes to the first problem, which can be scrolled out of sight.
+  let showsFirstProblem: Int
   let missingTool: (name: String, install: String)?
   let saveError: String?
   let installTool: () -> Void
+  let status: Status?
   let deletion: Deletion?
 
   @FocusState private var focus: Field?
@@ -57,25 +94,54 @@ public struct ProfileForm: View {
   @State private var confirmingDelete = false
 
   public init(
-    draft: Binding<ProfileDraft>, isNew: Bool, revealsAllProblems: Bool,
+    draft: Binding<ProfileDraft>, isNew: Bool, revealsAllProblems: Bool, showsFirstProblem: Int = 0,
     missingTool: (name: String, install: String)?, saveError: String? = nil, installTool: @escaping () -> Void = {},
-    deletion: Deletion? = nil
+    status: Status? = nil, deletion: Deletion? = nil
   ) {
     _draft = draft
     self.isNew = isNew
     self.revealsAllProblems = revealsAllProblems
+    self.showsFirstProblem = showsFirstProblem
     self.missingTool = missingTool
     self.saveError = saveError
     self.installTool = installTool
+    self.status = status
     self.deletion = deletion
     _showsAdvanced = State(initialValue: draft.wrappedValue.hasAdvancedValues)
   }
 
   public var body: some View {
+    ScrollViewReader { page in
+      form
+        .onChange(of: showsFirstProblem) {
+          let problems = draft.problems
+          guard let first = Self.order.first(where: { problems[$0] != nil }) else { return }
+          page.scrollTo(first, anchor: .center)
+          focus = first
+        }
+    }
+  }
+
+  /// The fields from top to bottom, whichever kind of VPN shows them.
+  private static let order: [Field] = [
+    .name, .server, .port, .interface, .managementURL, .username, .password, .trustedCert, .serverCert, .config, .hosts,
+  ]
+
+  @ViewBuilder private var form: some View {
     let problems = draft.problems.filter { revealsAllProblems || touched.contains($0.key) }
     Form {
       if let saveError {
         Section { ProblemCaption(saveError, font: .body) }
+      }
+
+      if let status {
+        Section {
+          Toggle(isOn: Binding(get: { status.state.wantsOn }, set: status.setOn)) {
+            Text(status.title)
+            if let detail = status.detail { Text(detail).textSelection(.enabled) }
+          }
+          .disabled(status.isLocked)
+        }
       }
 
       Section {
@@ -161,10 +227,10 @@ public struct ProfileForm: View {
       }
       if draft.fortiLogin == .password {
         row("Username", .username, problems) {
-          TextField("Username", text: $draft.fortiUsername, prompt: Text("Required"))
+          TextField("Username", text: $draft.fortiUsername, prompt: Text(problems[.username] == nil ? "Required" : ""))
         }
         row("Password", .password, problems) {
-          SecureField("Password", text: $draft.secret, prompt: Text(passwordPrompt(saved: draft.hasSavedSecret)))
+          SecureField("Password", text: $draft.secret, prompt: Text(passwordPrompt(saved: draft.hasSavedSecret, problems)))
         }
       }
       advanced(problems, [.trustedCert]) {
@@ -184,10 +250,10 @@ public struct ProfileForm: View {
         TextField("Server", text: $draft.openConnect.server, prompt: Text("vpn.example.com"))
       }
       row("Username", .username, problems) {
-        TextField("Username", text: $draft.openConnect.username, prompt: Text("Required"))
+        TextField("Username", text: $draft.openConnect.username, prompt: Text(problems[.username] == nil ? "Required" : ""))
       }
       row("Password", .password, problems) {
-        SecureField("Password", text: $draft.secret, prompt: Text(passwordPrompt(saved: draft.hasSavedSecret)))
+        SecureField("Password", text: $draft.secret, prompt: Text(passwordPrompt(saved: draft.hasSavedSecret, problems)))
       }
       advanced(problems, [.serverCert]) {
         row("Server certificate", .serverCert, problems) {
@@ -201,7 +267,7 @@ public struct ProfileForm: View {
       }
       row("Password", .password, problems) {
         SecureField("Password", text: $draft.openVPNPassword, prompt: Text(
-          draft.openVPN.username.isEmpty ? "Not needed without a username" : passwordPrompt(saved: draft.hasSavedOpenVPNPassword)))
+          draft.openVPN.username.isEmpty ? "Not needed without a username" : passwordPrompt(saved: draft.hasSavedOpenVPNPassword, problems)))
       }
       .disabled(draft.openVPN.username.isEmpty)
 
@@ -261,6 +327,7 @@ public struct ProfileForm: View {
             .accessibilityLabel("Configuration: \(problem)")
         }
       }
+      .id(Field.config)
       .onChange(of: draft.secret) { importError = nil }
     } header: {
       HStack {
@@ -312,12 +379,14 @@ public struct ProfileForm: View {
     } label: {
       Text(title)
     }
+    .id(field.map(AnyHashable.init) ?? AnyHashable(title))
   }
 
   // MARK: Helpers
 
-  private func passwordPrompt(saved: Bool) -> String {
-    saved ? "Saved in Keychain. Type to replace." : "Required"
+  /// Steps aside once the problem under the field says the same.
+  private func passwordPrompt(saved: Bool, _ problems: [Field: String]) -> String {
+    saved ? "Saved in Keychain. Type to replace." : problems[.password] == nil ? "Required" : ""
   }
 
   private func optional(_ keyPath: WritableKeyPath<ProfileDraft, String?>) -> Binding<String> {
@@ -338,7 +407,7 @@ public struct ProfileForm: View {
     }
     draft.secret = text
     touched.insert(.config)
-    if draft.name.isEmpty { draft.name = url.deletingPathExtension().lastPathComponent }
+    if draft.name.isEmpty { draft.name = String(url.deletingPathExtension().lastPathComponent.prefix(Validation.profileNameLimit)) }
     importError = nil
   }
 }

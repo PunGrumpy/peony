@@ -24,7 +24,7 @@ const snapshots: Record<
   { alt: string; dark: StaticImageData; light: StaticImageData }
 > = {
   connecting: {
-    alt: "Peony's panel while connecting to Work, with the steps so far",
+    alt: "Peony's panel while connecting to Work",
     dark: connectingDark,
     light: connectingLight,
   },
