@@ -14,6 +14,20 @@ public enum Validation {
     }
   }
 
+  public static let profileNameLimit = 64
+
+  /// What a person calls a VPN: one line, short enough for a menu bar panel. Joined emoji and
+  /// scripts that need invisible joiners are fine, so this can't use `controlCharacters`.
+  public static func profileName(_ value: String) throws(Failure) -> String {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { throw .invalid(field: "Name", reason: "is empty") }
+    guard trimmed.count <= profileNameLimit else { throw .invalid(field: "Name", reason: "is longer than \(profileNameLimit) characters") }
+    guard !trimmed.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || CharacterSet.newlines.contains($0) }) else {
+      throw .invalid(field: "Name", reason: "can't contain line breaks or control characters")
+    }
+    return trimmed
+  }
+
   /// A DNS name or IPv4/IPv6 literal. No spaces, no shell or config syntax.
   public static func host(_ value: String, field: String = "Server") throws(Failure) -> String {
     let trimmed = value.trimmingCharacters(in: .whitespaces)

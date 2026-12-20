@@ -7,10 +7,7 @@ struct PeonyApp: App {
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
   init() {
-    // Peony's accent, for sidebars, switches and default buttons. An asset catalog's AccentColor
-    // would do this, but compiling one needs Xcode. Registered, not set, so an accent the user
-    // picked in System Settings still wins. 6 is the system's pink, the nearest to Peony's rose.
-    UserDefaults.standard.register(defaults: ["AppleAccentColor": 6, ControlServer.enabledKey: true])
+    UserDefaults.standard.register(defaults: [ControlServer.enabledKey: true])
   }
 
   var body: some Scene {
@@ -43,15 +40,11 @@ private struct Panel: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    PanelView(state: model.panelState, actions: model.actions(
-      openSettings: { show("settings") },
-      openLog: { show(LogView.windowID) }))
+    PanelView(state: model.panelState, actions: model.actions(openSettings: {
+      openWindow(id: "settings")
+      NSApp.activate()
+    }))
       .background(PanelAnchor())
-  }
-
-  private func show(_ id: String) {
-    openWindow(id: id)
-    NSApp.activate()
   }
 }
 

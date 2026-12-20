@@ -22,24 +22,24 @@ struct SettingsView: View {
             VPNRow(
               profile: profile,
               isEdited: model.drafts[profile.id] != nil,
-              isConnected: model.connection.profileID == profile.id && model.connection.state.address != nil)
+              state: model.connection.profileID == profile.id ? model.connection.state : .off)
               .tag(SettingsSelection.profile(profile.id))
           }
           .onMove { model.store.move(from: $0, to: $1) }
-          // A button beside the list it adds to, not a row to select: it opens a sheet.
-          Button {
-            model.isAddingVPN = true
-          } label: {
-            Label("Add VPN…", systemImage: "plus")
-          }
-          .buttonStyle(.borderless)
-          .keyboardShortcut("n")
-          .help("Add a VPN")
         }
       }
-      .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
+      .toolbar {
+        // Above the list, where no window edge or long list can hide it.
+        ToolbarItem(placement: .primaryAction) {
+          Button("Add VPN…", systemImage: "plus") { model.isAddingVPN = true }
+            .keyboardShortcut("n")
+            .help("Add VPN…")
+        }
+      }
       // A settings window keeps its sidebar, as System Settings does.
       .toolbar(removing: .sidebarToggle)
+      // Last, or the column ignores it.
+      .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
     } detail: {
       switch model.settingsSelection {
       case .general, nil:
@@ -66,28 +66,42 @@ struct SettingsView: View {
 private struct VPNRow: View {
   let profile: Profile
   let isEdited: Bool
-  let isConnected: Bool
+  let state: TunnelState
 
   var body: some View {
     Label {
       HStack {
-        Text(profile.name)
-        Spacer()
+        // The address tells two VPNs of the same name apart.
+        VStack(alignment: .leading, spacing: 0) {
+          Text(profile.name)
+          if !detail.isEmpty {
+            Text(detail)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .truncationMode(.middle)
+          }
+        }
+        .lineLimit(1)
+        Spacer(minLength: 4)
         if isEdited {
           Text("Edited")
             .font(.caption)
             .foregroundStyle(.secondary)
             .help("Has changes you haven't saved")
         }
-        // Only the live VPN has a dot, so it reads without its colour too.
-        if isConnected {
-          Circle().fill(Brand.rose).frame(width: 6, height: 6)
-            .help("Connected")
-            .accessibilityLabel("Connected")
-        }
       }
+      .help("\(profile.name)\n\(profile.endpoint)")
     } icon: {
       Image(systemName: VPNType(profile.kind).symbol)
+    }
+  }
+
+  private var detail: String {
+    switch state {
+    case .on: "Connected"
+    case .connecting: "Connecting…"
+    case .disconnecting: "Disconnecting…"
+    case .off, .failed: profile.endpoint
     }
   }
 }
@@ -96,6 +110,7 @@ private struct VPNRow: View {
 
 private struct GeneralSettings: View {
   let model: AppModel
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     GeneralPane(
@@ -108,7 +123,8 @@ private struct GeneralSettings: View {
       uninstallHelper: model.uninstallHelper,
       setOpensAtLogin: model.setOpensAtLogin,
       setGlobalShortcuts: model.setGlobalShortcuts,
-      openLoginItems: SMAppService.openSystemSettingsLoginItems)
+      openLoginItems: SMAppService.openSystemSettingsLoginItems,
+      showLog: { openWindow(id: LogView.windowID) })
       .navigationTitle("General")
       .onAppear { model.refreshHelperStatus() }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -203,6 +219,7 @@ private struct ProfileEditor: View {
     let draft = model.draft(profile)
     let isEdited = model.drafts[profile.id] != nil
     let canSave = isEdited && draft.problems.isEmpty
+    let state = model.connection.profileID == profile.id ? model.connection.state : .off
     ProfileForm(
       draft: Binding(get: { model.draft(profile) }, set: { model.setDraft($0, for: profile) }),
       isNew: false,
@@ -210,6 +227,10 @@ private struct ProfileEditor: View {
       missingTool: missingTool(draft.type),
       saveError: saveError,
       installTool: { Terminal.run(draft.type.tool.install) },
+      status: ProfileForm.Status(
+        state: state,
+        isLocked: state == .disconnecting || (!state.wantsOn && (model.connection.state.isBusy || isEdited)),
+        setOn: { model.setOn($0, profile.id) }),
       deletion: ProfileForm.Deletion(
         name: profile.name,
         isInUse: model.connection.profileID == profile.id && model.connection.state.wantsOn,

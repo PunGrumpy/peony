@@ -9,6 +9,8 @@ public struct PanelState: Equatable, Sendable {
   public var activeRouteID: UUID?
   /// The route a switch is heading to while the active one goes down.
   public var nextRouteID: UUID?
+  /// The VPN used last, which the panel's switch turns on.
+  public var lastRouteID: UUID?
   public var connection: TunnelState
   /// When the active route came up, for the running timer.
   public var connectedSince: Date?
@@ -23,6 +25,7 @@ public struct PanelState: Equatable, Sendable {
     routes: [Route] = [],
     activeRouteID: UUID? = nil,
     nextRouteID: UUID? = nil,
+    lastRouteID: UUID? = nil,
     connection: TunnelState = .off,
     connectedSince: Date? = nil,
     timerPausedAt: Date? = nil,
@@ -32,6 +35,7 @@ public struct PanelState: Equatable, Sendable {
     self.routes = routes
     self.activeRouteID = activeRouteID
     self.nextRouteID = nextRouteID
+    self.lastRouteID = lastRouteID
     self.connection = connection
     self.connectedSince = connectedSince
     self.timerPausedAt = timerPausedAt
@@ -45,6 +49,11 @@ public struct PanelState: Equatable, Sendable {
 
   public var nextRoute: Route? {
     routes.first { $0.id == nextRouteID }
+  }
+
+  /// What the switch turns on: the VPN that just failed, else the one used last, else the first.
+  public var preferredRoute: Route? {
+    activeRoute ?? routes.first { $0.id == lastRouteID } ?? routes.first
   }
 
   public func state(of route: Route) -> TunnelState {
@@ -108,8 +117,8 @@ public struct PanelActions {
   public var retry: () -> Void
   public var fix: (TunnelFailure.Fix) -> Void
   public var addVPN: () -> Void
+  public var edit: (UUID) -> Void
   public var openSettings: () -> Void
-  public var showLog: () -> Void
   public var quit: () -> Void
 
   public init(
@@ -118,8 +127,8 @@ public struct PanelActions {
     retry: @escaping () -> Void = {},
     fix: @escaping (TunnelFailure.Fix) -> Void = { _ in },
     addVPN: @escaping () -> Void = {},
+    edit: @escaping (UUID) -> Void = { _ in },
     openSettings: @escaping () -> Void = {},
-    showLog: @escaping () -> Void = {},
     quit: @escaping () -> Void = {}
   ) {
     self.connect = connect
@@ -127,8 +136,8 @@ public struct PanelActions {
     self.retry = retry
     self.fix = fix
     self.addVPN = addVPN
+    self.edit = edit
     self.openSettings = openSettings
-    self.showLog = showLog
     self.quit = quit
   }
 }

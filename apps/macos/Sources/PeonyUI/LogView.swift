@@ -29,32 +29,27 @@ public struct LogView: View {
   }
 
   public var body: some View {
-    ScrollViewReader { proxy in
+    GeometryReader { window in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
           ForEach(lines) { line in
             Text(line.text)
-              .font(Typeface.mono)
+              .font(.system(.subheadline, design: .monospaced))
               .textSelection(.enabled)
               .frame(maxWidth: .infinity, alignment: .leading)
           }
         }
         .padding(14)
+        // A short log starts at the top, though the scroll view hangs from its end.
+        .frame(minHeight: window.size.height, alignment: .top)
       }
-      .overlay {
-        if lines.isEmpty {
-          VStack(spacing: 6) {
-            Text("No output yet")
-              .font(Typeface.headline)
-            Text("Connect a VPN and its client's output appears here.")
-              .font(Typeface.body)
-              .foregroundStyle(Brand.muted)
-          }
-        }
-      }
-      // The newest id, not the count: the count stops changing once the log is full.
-      .onChange(of: lines.last?.id) { _, newest in
-        if let newest { proxy.scrollTo(newest, anchor: .bottom) }
+      // Opens on the newest line and stays with it, until you scroll up to read.
+      .defaultScrollAnchor(.bottom)
+    }
+    .overlay {
+      if lines.isEmpty {
+        ContentUnavailableView(
+          "No Output Yet", systemImage: "text.alignleft", description: Text("Connect a VPN and its client's output appears here."))
       }
     }
     .toolbar {
@@ -70,7 +65,6 @@ public struct LogView: View {
       }
     }
     .frame(minWidth: 480, minHeight: 280)
-    .background(Brand.paper)
-    .foregroundStyle(Brand.ink)
+    .background(Color(nsColor: .textBackgroundColor))
   }
 }

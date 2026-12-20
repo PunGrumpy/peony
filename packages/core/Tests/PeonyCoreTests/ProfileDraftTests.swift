@@ -47,6 +47,21 @@ struct ProfileDraftTests {
     ])
   }
 
+  @Test func `a name is one line of at most 64 characters`() {
+    func problem(_ name: String) -> String? {
+      var draft = ProfileDraft()
+      draft.type = .tailscale
+      draft.name = name
+      return draft.problems[.name]
+    }
+    #expect(problem(String(repeating: "n", count: 64)) == nil)
+    #expect(problem(String(repeating: "n", count: 65)) == "Name is longer than 64 characters.")
+    #expect(problem("Line one\nLine two") == "Name can't contain line breaks or control characters.")
+    #expect(problem(" \n") == "Required.")
+    // The emoji holds an invisible joiner, which isn't a control character anyone typed.
+    #expect(problem("👩🏽‍💻 Priya") == nil)
+  }
+
   @Test func `browser sign-in needs no username or password, and saves no secret`() {
     var draft = ProfileDraft()
     draft.name = "SSO"

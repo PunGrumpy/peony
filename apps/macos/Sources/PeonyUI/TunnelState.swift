@@ -61,10 +61,10 @@ public struct TunnelFailure: Equatable, Sendable {
 
     public var title: String {
       switch self {
-      case .installHelper: "Install helper"
-      case .installTool(let name, _): "Install \(name)"
-      case .trustCertificate: "Trust this server"
-      case .editProfile: "Edit VPN"
+      case .installHelper: "Install Helper…"
+      case .installTool(let name, _): "Install \(name)…"
+      case .trustCertificate: "Trust This Server…"
+      case .editProfile: "Edit VPN…"
       case .signInToNetBird: "Sign In"
       }
     }

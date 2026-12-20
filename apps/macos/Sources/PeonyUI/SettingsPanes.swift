@@ -19,13 +19,14 @@ public struct GeneralPane: View {
   let setOpensAtLogin: (Bool) -> Void
   let setGlobalShortcuts: (Bool) -> Void
   let openLoginItems: () -> Void
+  let showLog: () -> Void
 
   public init(
     helper: Helper, helperNotice: String? = nil, opensAtLogin: Bool, loginNotice: String? = nil,
     globalShortcuts: Bool = false,
     installHelper: @escaping () -> Void = {}, uninstallHelper: @escaping () -> Void = {},
     setOpensAtLogin: @escaping (Bool) -> Void = { _ in }, setGlobalShortcuts: @escaping (Bool) -> Void = { _ in },
-    openLoginItems: @escaping () -> Void = {}
+    openLoginItems: @escaping () -> Void = {}, showLog: @escaping () -> Void = {}
   ) {
     self.helper = helper
     self.helperNotice = helperNotice
@@ -37,6 +38,7 @@ public struct GeneralPane: View {
     self.setOpensAtLogin = setOpensAtLogin
     self.setGlobalShortcuts = setGlobalShortcuts
     self.openLoginItems = openLoginItems
+    self.showLog = showLog
   }
 
   public var body: some View {
@@ -64,8 +66,8 @@ public struct GeneralPane: View {
             Text(helperTitle).foregroundStyle(.secondary)
             switch helper {
             case .installed: Button("Uninstall…", action: uninstallHelper)
-            case .outdated: Button("Update", action: installHelper).buttonStyle(.borderedProminent)
-            case .missing: Button("Install", action: installHelper).buttonStyle(.borderedProminent)
+            case .outdated: Button("Update…", action: installHelper)
+            case .missing: Button("Install…", action: installHelper)
             }
           }
         } label: {
@@ -75,6 +77,16 @@ public struct GeneralPane: View {
       } footer: {
         if let helperNotice {
           FormFooter { ProblemCaption(helperNotice) }
+        }
+      }
+
+      Section {
+        LabeledContent {
+          Button("Show Log…", action: showLog)
+            .keyboardShortcut("l")
+        } label: {
+          Text("Connection log")
+          Text("What the last VPN client printed.")
         }
       }
     }
@@ -186,7 +198,7 @@ public struct AddVPNSheet: View {
   let installTool: () -> Void
   let cancel: () -> Void
   let add: () -> Void
-  @State private var triedToAdd = false
+  @State private var attempts = 0
 
   public init(
     draft: Binding<ProfileDraft>, revealsAllProblems: Bool = false, missingTool: (name: String, install: String)?,
@@ -204,7 +216,7 @@ public struct AddVPNSheet: View {
   public var body: some View {
     VStack(spacing: 0) {
       ProfileForm(
-        draft: $draft, isNew: true, revealsAllProblems: revealsAllProblems || triedToAdd, missingTool: missingTool,
+        draft: $draft, isNew: true, revealsAllProblems: revealsAllProblems || attempts > 0, showsFirstProblem: attempts, missingTool: missingTool,
         saveError: saveError, installTool: installTool)
       Divider()
       HStack {
@@ -215,7 +227,7 @@ public struct AddVPNSheet: View {
           if draft.problems.isEmpty {
             add()
           } else {
-            triedToAdd = true
+            attempts += 1
           }
         }
         .keyboardShortcut(.defaultAction)

@@ -121,7 +121,7 @@ const Image = async () => {
           alt=""
           src={`data:image/png;base64,${panel}`}
           width={384}
-          height={587}
+          height={449}
           style={{
             borderRadius: 18,
             boxShadow: "0 28px 56px rgba(0, 0, 0, 0.35)",
