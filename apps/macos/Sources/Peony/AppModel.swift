@@ -342,7 +342,7 @@ final class AppModel {
       connection.hostsChecked()
       return
     }
-    destinations = targets.map { DestinationStatus(host: $0.host, reachability: .checking) }
+    destinations = targets.map { DestinationStatus(target: $0, reachability: .checking) }
     let run = probeRun
     probeTask = Task {
       await Probe.watch(targets) { [weak self] index, milliseconds in

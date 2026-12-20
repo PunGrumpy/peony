@@ -7,11 +7,24 @@ public enum Probe {
     public var host: String
     public var port: UInt16
 
-    /// Parses `host` or `host:port`; the port defaults to 443.
+    /// Parses `host`, `host:port`, an IPv6 address, or `[IPv6]:port`; the port defaults to 443.
     public init?(_ text: String) {
       let trimmed = text.trimmingCharacters(in: .whitespaces)
       guard !trimmed.isEmpty else { return nil }
-      if let colon = trimmed.lastIndex(of: ":"), let port = UInt16(trimmed[trimmed.index(after: colon)...]) {
+      if trimmed.hasPrefix("[") {
+        guard let match = trimmed.wholeMatch(of: /\[([^\[\]]+)\](?::(\d+))?/), IPv6Address(String(match.1)) != nil else { return nil }
+        host = String(match.1)
+        guard let digits = match.2 else {
+          port = 443
+          return
+        }
+        guard let port = UInt16(digits) else { return nil }
+        self.port = port
+      } else if IPv6Address(trimmed) != nil {
+        // Its last group isn't a port, though it reads like one.
+        host = trimmed
+        port = 443
+      } else if let colon = trimmed.lastIndex(of: ":"), let port = UInt16(trimmed[trimmed.index(after: colon)...]) {
         host = String(trimmed[..<colon])
         self.port = port
       } else {
@@ -19,6 +32,12 @@ public enum Probe {
         port = 443
       }
       guard !host.isEmpty else { return nil }
+    }
+
+    /// As a person would type it: the port only when it isn't 443.
+    public var label: String {
+      guard port != 443 else { return host }
+      return host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
     }
   }
 
