@@ -505,11 +505,19 @@ struct ControlSocketTests {
     }
     #expect(bound == 0)
     #expect(listen(fd, 1) == 0)
+    // The hang-up can land at any point after the connection, so it takes many tries to cover them all.
+    let tries = 500
     DispatchQueue.global().async {
-      let client = accept(fd, nil, nil)
-      if client >= 0 { close(client) }
+      for _ in 0..<tries {
+        let client = accept(fd, nil, nil)
+        if client >= 0 { close(client) }
+      }
     }
-    #expect(await ControlSocket.send(.status, to: path, timeout: .seconds(2)) == .refused(.noReply))
+    var replies: [ControlReply] = []
+    for _ in 0..<tries {
+      replies.append(await ControlSocket.send(.status, to: path, timeout: .seconds(2)))
+    }
+    #expect(replies.filter { $0 != .refused(.noReply) }.isEmpty)
   }
 
   @Test func `garbage, an overlong line and a silent client are closed without reaching the app`() async throws {
