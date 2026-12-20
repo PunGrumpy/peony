@@ -391,11 +391,13 @@ private struct DestinationList: View {
   let destinations: [DestinationStatus]
 
   var body: some View {
-    ForEach(destinations) { destination in
+    // By position: the same host can be there twice, on two ports or typed twice.
+    ForEach(Array(destinations.enumerated()), id: \.offset) { _, destination in
       HStack {
-        Text(destination.host)
+        Text(destination.target.label)
           .lineLimit(1)
           .truncationMode(.middle)
+          .help(destination.target.label)
         Spacer()
         reachability(destination.reachability)
           .monospacedDigit()

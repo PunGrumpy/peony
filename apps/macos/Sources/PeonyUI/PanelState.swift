@@ -1,4 +1,5 @@
 import Foundation
+import PeonyCore
 
 /// Everything the panel shows, as a plain value. The app builds it from live
 /// state; snapshots build it by hand.
@@ -84,19 +85,18 @@ public struct Route: Equatable, Identifiable, Sendable {
 }
 
 /// A host Peony checks once a route is up, so "connected" means "I can reach my stuff".
-public struct DestinationStatus: Equatable, Sendable, Identifiable {
+public struct DestinationStatus: Equatable, Sendable {
   public enum Reachability: Equatable, Sendable {
     case checking
     case reachable(milliseconds: Int)
     case unreachable
   }
 
-  public var host: String
+  public var target: Probe.Target
   public var reachability: Reachability
-  public var id: String { host }
 
-  public init(host: String, reachability: Reachability) {
-    self.host = host
+  public init(target: Probe.Target, reachability: Reachability) {
+    self.target = target
     self.reachability = reachability
   }
 }

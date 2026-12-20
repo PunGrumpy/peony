@@ -133,7 +133,26 @@ struct ProbeTargetTests {
     #expect(Int(target.port) == port)
   }
 
-  @Test func `empty is not a target`() {
-    #expect(Probe.Target("  ") == nil)
+  @Test(arguments: [
+    ("2001:db8:85a3::8a2e:370:7334", "2001:db8:85a3::8a2e:370:7334", 443), ("::1", "::1", 443),
+    ("[2001:db8::1]", "2001:db8::1", 443), ("[2001:db8::1]:22", "2001:db8::1", 22),
+  ])
+  func `an IPv6 address has a port only after its brackets`(text: String, host: String, port: Int) throws {
+    let target = try #require(Probe.Target(text))
+    #expect(target.host == host)
+    #expect(Int(target.port) == port)
+  }
+
+  @Test(arguments: ["  ", "[2001:db8::1", "[2001:db8::1]:", "[2001:db8::1]:99999", "[gitlab.example.com]:22"])
+  func `a malformed host is not a target`(text: String) {
+    #expect(Probe.Target(text) == nil)
+  }
+
+  @Test(arguments: [
+    ("gitlab.example.com:443", "gitlab.example.com"), ("10.0.0.5:22", "10.0.0.5:22"),
+    ("2001:db8::1", "2001:db8::1"), ("[2001:db8::1]:22", "[2001:db8::1]:22"),
+  ])
+  func `its label shows any port but 443`(text: String, label: String) {
+    #expect(Probe.Target(text)?.label == label)
   }
 }

@@ -58,9 +58,9 @@ let states: [(String, PanelState)] = [
   ("live", PanelState(
     routes: routes, activeRouteID: work.id, connection: .on(address: "10.122.0.8"), connectedSince: since, timerPausedAt: pausedAt, readyIn: "Ready in 2.4 s",
     destinations: [
-      DestinationStatus(host: "gitlab.acme.co", reachability: .reachable(milliseconds: 23)),
-      DestinationStatus(host: "10.11.219.9", reachability: .reachable(milliseconds: 31)),
-      DestinationStatus(host: "grafana.acme.co", reachability: .unreachable),
+      DestinationStatus(target: Probe.Target("gitlab.acme.co")!, reachability: .reachable(milliseconds: 23)),
+      DestinationStatus(target: Probe.Target("10.11.219.9:22")!, reachability: .reachable(milliseconds: 31)),
+      DestinationStatus(target: Probe.Target("grafana.acme.co")!, reachability: .unreachable),
     ])),
   ("dropped", PanelState(
     routes: routes, activeRouteID: work.id,

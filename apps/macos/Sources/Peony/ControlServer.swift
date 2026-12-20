@@ -142,7 +142,7 @@ extension ControlSnapshot.Tunnel {
         case .reachable(let milliseconds): .reachable(milliseconds: milliseconds)
         case .unreachable: .unreachable
         }
-        return ControlSnapshot.Host(host: destination.host, status: status)
+        return ControlSnapshot.Host(host: destination.target.host, status: status)
       }
       self = .on(vpn, address: address.isEmpty ? nil : address, since: since, hosts: hosts, timing: timing)
     case .failed(let failure):
