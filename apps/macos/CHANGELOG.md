@@ -1,5 +1,20 @@
 # @peony/macos
 
+## 0.6.0
+
+### Minor Changes
+
+- e5123bd: The panel works like the system's own Wi-Fi panel. One switch at the top turns the VPN off, or turns on the one you used last, and each VPN's state shows in its own row. Right-click a VPN to edit it or copy its IP address. Nine VPNs show before the list scrolls, and a longer list opens at the VPN that's on. Settings and Quit Peony are at the foot; Add VPN and the log are in Settings.
+  
+  The panel and Settings use the system's material, text sizes and colours, and follow your Mac's accent colour instead of Peony's pink. In Settings, each VPN's page has a switch that turns it on or off, and the sidebar shows each VPN's address under its name.
+  
+  The log opens at its newest line and stays where you scroll. When you add a VPN with a mistake in it, the form goes to the first field to fix. Long VPN names are shortened in the menu bar, and a new or edited name can be up to 64 characters.
+
+### Patch Changes
+
+- aeca33e: When Peony closes the connection without replying, the `peony` command now always says it isn't answering. Sometimes it said Peony isn't running.
+- 067c573: Host checks show the port when it isn't 443, and two ports on one host each show their own result. An IPv6 address is checked as a whole, not with its last part read as a port. Write `[2001:db8::1]:22` to give it one.
+
 ## 0.5.0
 
 ### Minor Changes
