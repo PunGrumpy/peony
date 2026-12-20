@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packages build/Peony.app into dist/ as a .dmg for people, a .zip for updaters, and SHA256SUMS,
 # then writes dist/peony.rb, the cask the release publishes for pungrumpy/homebrew-tap. Run scripts/build-app.sh first.
+# Set NOTARY_APPLE_ID, NOTARY_TEAM_ID and NOTARY_PASSWORD (an app-specific password) to notarize a Developer ID build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,6 +12,20 @@ NAME="Peony-$VERSION"
 [[ -d "$APP" ]] || { echo "No $APP. Run scripts/build-app.sh first." >&2; exit 1; }
 
 rm -rf "$OUT" && mkdir -p "$OUT"
+# With an Apple ID that can notarize, staple the ticket to the app before packing it, so it opens offline.
+if [[ -n "${NOTARY_APPLE_ID:-}" ]]; then
+  ditto -c -k --keepParent "$APP" "$OUT/notarize.zip"
+  result="$(xcrun notarytool submit "$OUT/notarize.zip" --wait --output-format json \
+    --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD" || true)"
+  rm "$OUT/notarize.zip"
+  if [[ "$(jq -r .status <<<"$result" 2>/dev/null)" != Accepted ]]; then
+    xcrun notarytool log "$(jq -r .id <<<"$result" 2>/dev/null)" \
+      --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD" >&2 || true
+    echo "Apple didn't notarize $APP: $result" >&2
+    exit 1
+  fi
+  xcrun stapler staple "$APP"
+fi
 ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
 # The Applications link lets people drag the app across in the mounted window.
 staging="$(mktemp -d)"

@@ -14,7 +14,8 @@
     },
     "package": {
       "inputs": ["package.json", "scripts/package-app.sh", "Casks/**"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "passThroughEnv": ["NOTARY_APPLE_ID", "NOTARY_TEAM_ID", "NOTARY_PASSWORD"]
     }
   }
 }

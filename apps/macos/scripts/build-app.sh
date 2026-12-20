@@ -32,11 +32,12 @@ plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Developer ID builds get the hardened runtime and a timestamp, which notarization needs.
-# Without one the app is signed ad-hoc and opens after Gatekeeper's Open Anyway.
+# Without one the app is signed ad-hoc and opens after Gatekeeper's Open Anyway. An ad-hoc
+# build is a new app to macOS each release, so the Keychain won't hand it the old build's passwords.
 codesign=(codesign --force --sign "${CODESIGN_IDENTITY:--}")
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then codesign+=(--options runtime --timestamp); fi
 # Sign the nested helpers first, since signing the bundle seals their hashes.
 "${codesign[@]}" "$APP/Contents/Helpers/peony-helper"
 "${codesign[@]}" "$APP/Contents/Helpers/peony"
-"${codesign[@]}" "$APP"
+"${codesign[@]}" --entitlements Resources/Peony.entitlements "$APP"
 echo "Built $APP ($VERSION)"

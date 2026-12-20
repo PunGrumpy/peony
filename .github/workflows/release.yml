@@ -84,6 +84,10 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: write
+    env:
+      # Without these secrets the app is signed ad-hoc. Each ad-hoc build is a new app to macOS,
+      # so the Keychain makes people enter their VPN passwords again after every update.
+      HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,7 +97,33 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # DEVELOPER_ID_P12 is the base64 of a .p12 that holds a "Developer ID Application" certificate and its key.
+      - name: Import the Developer ID certificate
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<<"$DEVELOPER_ID_P12" > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          # Lets codesign use the key without a prompt nobody is there to answer.
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          identity="$(security find-identity -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
+          [[ -n "$identity" ]] || { echo "DEVELOPER_ID_P12 holds no Developer ID Application identity." >&2; exit 1; }
+          echo "CODESIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+      # The NOTARY_* secrets are an Apple ID, its team and an app-specific password, used only with the certificate.
       - run: bunx turbo run test package --filter=@peony/core --filter=@peony/macos
+        env:
+          NOTARY_APPLE_ID: ${{ env.HAS_DEVELOPER_ID == 'true' && secrets.NOTARY_APPLE_ID || '' }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
       # pungrumpy/homebrew-tap copies peony.rb from this release, so the cask keeps up with Casks/peony.rb.in.
       - name: Publish the app and release notes
         env:
