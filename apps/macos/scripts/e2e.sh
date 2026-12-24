@@ -77,8 +77,20 @@ cat > "$tools/netbird" <<'EOF'
 dir="${0%/*}"
 echo "netbird $1" >> "$dir/calls.log"
 state="$dir/netbird.state"
+answers="$dir/netbird.answers"
 case "$*" in
-  "status --json") printf '{"management":{"connected":%s},"netbirdIp":"100.92.0.2/16"}\n' "$(cat "$state")" ;;
+  "status --json")
+    # Each call takes the next line of netbird.answers, "<management.connected> <daemonStatus>", and the
+    # last line stays. "-" leaves daemonStatus out, like an older NetBird.
+    if [[ -s "$answers" ]]; then
+      read -r connected daemon < "$answers"
+      [[ "$(wc -l < "$answers")" -le 1 ]] || sed -i '' 1d "$answers"
+    else
+      connected="$(cat "$state")"
+      [[ "$connected" == true ]] && daemon=Connected || daemon=Idle
+    fi
+    [[ "$daemon" == - ]] && daemon="" || daemon="\"daemonStatus\":\"$daemon\","
+    printf '{%s"management":{"connected":%s},"netbirdIp":"100.92.0.2/16"}\n' "$daemon" "$connected" ;;
   "up"|"up --no-browser")
     if [[ -e "$dir/netbird.expired" ]]; then
       if [[ "$*" == "up" ]]; then
@@ -99,8 +111,9 @@ case "$*" in
       sleep 0.1
     done
     [[ -z "$held" ]] || sleep 0.5
+    rm -f "$answers"
     echo true > "$state" ;;
-  "down") rm -f "$dir/netbird.hold"; echo false > "$state" ;;
+  "down") rm -f "$dir/netbird.hold" "$answers"; echo false > "$state" ;;
   *) exit 1 ;;
 esac
 EOF
@@ -315,6 +328,161 @@ check "the replaced connect to Beta is interrupted by the other request" reply 6
 drive disconnect
 check "disconnect after the late NetBird returned turns everything off" \
   reply 0 '.tunnel.state == "off"'
+
+# What NetBird answers from now on, one argument for each status call. The last one stays.
+netbird_answers() { printf '%s\n' "$@" > "$tools/netbird.answers"; }
+
+# replay interfaces|sleep|wake: macOS reports that event to the test app.
+replay() {
+  require_test_app
+  echo "$1" > "$tools/system-event"
+  kill -USR1 "$app"
+  for _ in $(seq 50); do
+    [[ -e "$tools/system-event" ]] || return 0
+    sleep 0.1
+  done
+  echo "e2e: the test app never took the $1 event." >&2
+  exit 1
+}
+
+status_calls() { grep -c "^$client status" "$tools/calls.log" || true; }
+other_calls() { grep -v "^$client status" "$tools/calls.log"; }
+
+# begin_on <VPN> <its client>: connects, and remembers what the clients had been asked by then.
+begin_on() {
+  client="$2"
+  drive connect "$1"
+  check "$1 is on before the next event" reply 0 '.outcome == "done" and .tunnel.state == "on"'
+  statuses="$(status_calls)"
+  commands="$(other_calls)"
+}
+
+# How often Peony asked the client for its status since begin_on, and whether it asked for nothing else.
+looks() { echo $(( $(status_calls) - statuses )); }
+ran_nothing() { [[ "$(other_calls)" == "$commands" ]]; }
+
+# Follows the tunnel until it is no longer on, for at most $1 seconds.
+wait_until_not_on() {
+  local end=$((SECONDS + $1))
+  while (( SECONDS < end )); do
+    drive status
+    reply 0 '.tunnel.state == "on"' || return 0
+    sleep 0.1
+  done
+}
+
+# Follows the tunnel until the client has been asked $1 times and its last answer has had time to show.
+# Stops early, with the reply in $seen, if the tunnel is ever not on.
+watch_looks() {
+  local end=$((SECONDS + 15)) spare=5
+  while (( SECONDS < end && spare > 0 )); do
+    drive status
+    reply 0 '.tunnel.state == "on"' || return 0
+    (( $(looks) < $1 )) || spare=$((spare - 1))
+    sleep 0.1
+  done
+}
+
+still_on() { reply 0 '.tunnel.state == "on"' && (( $(looks) >= $1 )) && ran_nothing; }
+still_on_netbird() { still_on "$1" && reply 0 '.tunnel.address == "100.92.0.2"'; }
+sign_in_expired() {
+  reply 0 '.tunnel.state == "failed" and (.tunnel.failure.message | contains("expired") and contains("Sign In"))' && ran_nothing
+}
+off_after_one_look() { reply 0 '.tunnel.state == "off"' && [[ "$(looks)" == 1 ]] && ran_nothing; }
+off_after_more_looks() { reply 0 '.tunnel.state == "off"' && (( $(looks) > 2 )) && ran_nothing; }
+
+begin_on Beta netbird
+netbird_answers "false Connected" "false Connecting" "false SessionExpired" "false NeedsLogin"
+replay interfaces
+wait_until_not_on 15
+check "a NetBird sign-in that expires while on asks for Sign In" sign_in_expired
+drive connect Beta
+check "NetBird connects again after its sign-in expired" \
+  reply 0 '.outcome == "done" and .tunnel.state == "on" and .tunnel.address == "100.92.0.2"'
+
+begin_on Beta netbird
+netbird_answers "false Connected" "false Connecting" "true Connected"
+replay interfaces
+watch_looks 3
+check "NetBird stays on while it reconnects by itself" still_on_netbird 3
+
+begin_on Beta netbird
+netbird_answers "false Connecting"
+replay interfaces
+wait_until_not_on 30
+check "NetBird that never finishes reconnecting ends up off" off_after_more_looks
+
+begin_on Beta netbird
+netbird_answers "false Connecting"
+replay interfaces
+watch_looks 2
+check "NetBird is on while Peony waits for it to reconnect" still_on_netbird 2
+drive disconnect
+begin_on Beta netbird
+sleep 3
+drive status
+left_alone() { still_on_netbird 0 && [[ "$(looks)" == 0 ]]; }
+check "disconnecting ends the wait, so the next connection is left alone" left_alone
+
+begin_on Beta netbird
+replay sleep
+netbird_answers "false Idle"
+replay interfaces
+watch_looks 1
+check "NetBird that turned itself off for sleep still shows on" still_on_netbird 1
+netbird_answers "false Idle" "false Connecting" "true Connected"
+replay wake
+watch_looks 4
+check "NetBird that comes back after sleep stayed on" still_on_netbird 4
+
+# Idle for longer than Peony waits while awake, with the interface change that a wake brings.
+begin_on Beta netbird
+replay sleep
+netbird_answers "false Idle"
+replay interfaces
+watch_looks 1
+idle=()
+for _ in $(seq 12); do idle+=("false Idle"); done
+netbird_answers "${idle[@]}" "false Connecting" "false SessionExpired" "false NeedsLogin"
+replay wake
+replay interfaces
+wait_until_not_on 30
+check "a NetBird sign-in that expired during sleep asks for Sign In" sign_in_expired
+
+begin_on Beta netbird
+netbird_answers "false Idle" "false Idle" "false Connecting" "true Connected"
+replay wake
+watch_looks 4
+check "NetBird that comes back stayed on after a wake alone" still_on_netbird 4
+
+begin_on Beta netbird
+netbird_answers "false -"
+replay interfaces
+wait_until_not_on 5
+check "an older NetBird that isn't connected is off at once" off_after_one_look
+
+begin_on Beta netbird
+netbird_answers "false Idle"
+replay interfaces
+wait_until_not_on 5
+check "NetBird turned off elsewhere is off at once" off_after_one_look
+
+begin_on Alpha tailscale
+replay sleep
+echo Stopped > "$tools/tailscale.state"
+replay interfaces
+watch_looks 1
+check "Tailscale that stopped for sleep still shows on" still_on 1
+echo Running > "$tools/tailscale.state"
+replay wake
+watch_looks 2
+check "Tailscale that comes back after sleep stayed on" still_on 2
+
+begin_on Alpha tailscale
+echo NeedsLogin > "$tools/tailscale.state"
+replay interfaces
+wait_until_not_on 5
+check "Tailscale that is signed out while on is off" off_after_one_look
 
 if (( failures > 0 )); then
   echo "e2e: $failures checks failed. The stand-ins were called with:" >&2

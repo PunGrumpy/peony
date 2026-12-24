@@ -12,6 +12,14 @@ struct NetBirdStatusTests {
     let json = Data(#"{"management":{"connected":false},"netbirdIp":""}"#.utf8)
     #expect(try DaemonStatus(netBird: json) == DaemonStatus(isConnected: false, address: nil))
   }
+
+  @Test(arguments: ["NeedsLogin", "SessionExpired"])
+  func `expired sign-in needs login`(daemonStatus: String) throws {
+    let json = Data(#"{"daemonStatus":"\#(daemonStatus)","management":{"connected":false},"netbirdIp":""}"#.utf8)
+    let status = try DaemonStatus(netBird: json)
+    #expect(status.needsLogin)
+    #expect(!status.isConnected)
+  }
 }
 
 struct TailscaleStatusTests {
