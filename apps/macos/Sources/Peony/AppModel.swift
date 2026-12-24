@@ -63,6 +63,13 @@ final class AppModel {
     }
     refreshHelperStatus()
     interfaceWatcher = InterfaceWatcher { [weak self] in self?.interfacesMayHaveChanged() }
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.connection.macWillSleep() }
+    }
+    workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.connection.macDidWake() }
+    }
     #if DEBUG
     systemEventReplay = SystemEventReplay { [weak self] in
       self?.lastSnapshot = nil // The real interfaces are the same, and an unchanged snapshot is skipped.

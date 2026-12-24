@@ -11,7 +11,9 @@ final class Connection {
   private(set) var profileID: UUID?
   /// The VPN a switch is heading to, while the old tunnel leaves.
   private(set) var nextProfileID: UUID?
-  private(set) var state: TunnelState = .off
+  private(set) var state: TunnelState = .off {
+    didSet { if state.address == nil { stopLooking() } }
+  }
   private(set) var since: Date?
   /// How long the last switch took, once every host was checked. Nil until then, and for a tunnel Peony adopted.
   private(set) var timing: SwitchTiming?
@@ -26,6 +28,10 @@ final class Connection {
   @ObservationIgnored private var process: TunnelProcess?
   @ObservationIgnored private var daemonUp: Task<Command.Result, Error>?
   @ObservationIgnored private var kind: Profile.Kind?
+  /// The looks at a daemon that may be between two states. `state` ends them once the tunnel isn't on.
+  @ObservationIgnored private var looks: Looks?
+  @ObservationIgnored private var looking: Task<Void, Never>?
+  @ObservationIgnored private var macIsAsleep = false
   @ObservationIgnored private var before = InterfaceSnapshot(ipv4: [:])
   @ObservationIgnored private var failure: TunnelFailure?
   /// Bumped by each connect, so one that was superseded while suspended can tell.
@@ -369,20 +375,96 @@ final class Connection {
   }
 
   private func refreshDaemon() async {
+    guard state.address == nil else {
+      lookUntilSettled()
+      return
+    }
     let current = attempt
     let previous = state
     guard let status = await kind?.daemon?.status(), attempt == current, state == previous else { return }
     if status.isConnected, state != .disconnecting {
-      let wasUp = state.address != nil
       state = .on(address: status.address ?? "")
-      if !wasUp {
-        since = .now
-        clock?.up()
-        if let profileID { onUp?(profileID) }
-      }
-    } else if state.address != nil {
-      finish()
+      since = .now
+      clock?.up()
+      if let profileID { onUp?(profileID) }
     }
+  }
+
+  // MARK: Following a daemon
+
+  private struct Looks {
+    var left: Int
+    var offIsFinal: Bool
+
+    /// After an interface change. NetBird waits up to 2 s before its first retry, then needs a round trip
+    /// to its server to learn whether the sign-in still holds.
+    static let whileAwake = Looks(left: 10, offIsFinal: true)
+    /// After a wake. NetBird was seen to stay off for 5 s before it turned itself back on, with the network
+    /// already up. A slower network adds to that, and then come the waits above.
+    static let afterWake = Looks(left: 30, offIsFinal: false)
+  }
+
+  /// NetBird turns itself off when the Mac goes to sleep and back on when it wakes, so until then
+  /// "off" says nothing about the tunnel.
+  func macWillSleep() {
+    macIsAsleep = true
+    stopLooking()
+  }
+
+  func macDidWake() {
+    macIsAsleep = false
+    guard state.address != nil else { return }
+    looks = .afterWake
+    lookUntilSettled()
+  }
+
+  /// Asks the daemon of a tunnel that shows on, once a second until its answer is final. An interface
+  /// change meanwhile asks at once, but doesn't start the count again.
+  private func lookUntilSettled() {
+    guard let daemon = kind?.daemon else { return }
+    looks = looks ?? .whileAwake
+    looking?.cancel()
+    looking = Task {
+      while !Task.isCancelled {
+        let status = await daemon.status()
+        guard !Task.isCancelled else { return }
+        conclude(from: status) // Cancels this task once the answer is final.
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+
+  private func conclude(from status: DaemonStatus?) {
+    switch status?.phase {
+    case .connected:
+      state = .on(address: status?.address ?? "")
+      stopLooking()
+    case .needsLogin:
+      guard case .netBird = kind else {
+        finish()
+        return
+      }
+      state = .failed(TunnelFailure(
+        message: "Your NetBird sign-in expired. Select Sign In to continue in your browser.",
+        fix: .signInToNetBird, wasConnected: true))
+      since = nil
+    case .off where looks?.offIsFinal == true && !macIsAsleep:
+      finish()
+    case .off, .connecting, nil:
+      looks?.left -= 1
+      if macIsAsleep {
+        stopLooking() // The wake looks again.
+      } else if looks?.left == 0 {
+        // A daemon that doesn't answer hasn't said the tunnel is gone.
+        if status == nil { stopLooking() } else { finish() }
+      }
+    }
+  }
+
+  private func stopLooking() {
+    looks = nil
+    looking?.cancel()
+    looking = nil
   }
 
   // MARK: Helper process
