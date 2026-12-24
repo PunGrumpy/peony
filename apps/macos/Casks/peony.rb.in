@@ -17,12 +17,26 @@ cask "peony" do
   app "Peony.app"
   binary "#{appdir}/Peony.app/Contents/Helpers/peony"
 
-  uninstall quit:   "app.peony.Peony",
-            delete: [
-              "/etc/sudoers.d/peony",
-              "/Library/PrivilegedHelperTools/app.peony.helper",
-              "/var/run/peony",
-            ]
+  # An uninstall that stops halfway leaves Homebrew's copy of the app in the Caskroom, and Homebrew then
+  # refuses to uninstall again. Putting the copy back lets the same command finish.
+  uninstall_preflight_steps do
+    if_path_exists "Peony.app", base: :staged_path do
+      unless_path_exists "Peony.app", base: :appdir do
+        move "Peony.app", "Peony.app", source_base: :staged_path, target_base: :appdir
+      end
+    end
+  end
+
+  # Homebrew runs the uninstall steps on an upgrade too, but it keeps the app's folder then.
+  # So the helper goes only when the app is really gone.
+  uninstall_postflight_steps do
+    unless_path_exists "Peony.app", base: :appdir do
+      remove ["/etc/sudoers.d/peony", "/Library/PrivilegedHelperTools/app.peony.helper"], sudo: true
+      remove "/var/run/peony", recursive: true, sudo: true
+    end
+  end
+
+  uninstall quit: "app.peony.Peony"
 
   zap trash: [
     "~/Library/Application Support/Peony",
