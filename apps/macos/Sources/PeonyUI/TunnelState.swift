@@ -35,6 +35,10 @@ public struct TunnelFailure: Equatable, Sendable {
   public static let netBirdSignIn = TunnelFailure(
     message: "NetBird needs to verify your account. Select Sign In to continue in your browser.",
     fix: .signInToNetBird)
+  /// Also after a logout from a terminal or a peer the server removed, so it doesn't say the sign-in expired.
+  public static let netBirdSignedOut = TunnelFailure(
+    message: "NetBird signed you out. Select Sign In to continue in your browser.",
+    fix: .signInToNetBird, wasConnected: true)
 
   public var message: String
   /// The one thing most likely to fix it, offered as the primary button.
