@@ -88,7 +88,8 @@ install_helper() {
 # As root, so a folder this user can't read doesn't look empty.
 exists() { sudo test -e "$1"; }
 helper_kept() { exists "$sudoers" && exists "$helper" && exists "$run_folder/tunnel.pid"; }
-helper_gone() { ! exists "$sudoers" && ! exists "$helper" && ! exists "$run_folder"; }
+# "sudo true" first, or a sudo that no longer works would look like files that are gone.
+helper_gone() { sudo true && ! exists "$sudoers" && ! exists "$helper" && ! exists "$run_folder"; }
 app_is() { [[ "$(app_version)" == "$1" ]]; }
 app_version() {
   /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null || echo none

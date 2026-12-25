@@ -39,9 +39,7 @@ jobs:
           set -euo pipefail
           if [[ -z "$TURBO_SCM_BASE" || "$TURBO_SCM_BASE" =~ ^0+$ ]] || ! git cat-file -e "$TURBO_SCM_BASE" 2>/dev/null; then
             # No usable base (new branch, force push): build everything rather than nothing.
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-            echo "web=true" >> "$GITHUB_OUTPUT"
-            echo "cask=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' macos=true web=true cask=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
           names="$(bunx turbo ls --affected --output=json | jq -r '.packages.items[].name')"
