@@ -20,6 +20,7 @@ jobs:
     outputs:
       macos: ${{ steps.affected.outputs.macos }}
       web: ${{ steps.affected.outputs.web }}
+      cask: ${{ steps.affected.outputs.cask }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,8 +39,7 @@ jobs:
           set -euo pipefail
           if [[ -z "$TURBO_SCM_BASE" || "$TURBO_SCM_BASE" =~ ^0+$ ]] || ! git cat-file -e "$TURBO_SCM_BASE" 2>/dev/null; then
             # No usable base (new branch, force push): build everything rather than nothing.
-            echo "macos=true" >> "$GITHUB_OUTPUT"
-            echo "web=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' macos=true web=true cask=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
           names="$(bunx turbo ls --affected --output=json | jq -r '.packages.items[].name')"
@@ -49,6 +49,9 @@ jobs:
           head="${TURBO_SCM_HEAD:-HEAD}"
           site_inputs="$(git diff --name-only "$TURBO_SCM_BASE" "$head" -- apps/macos/Design/snapshots apps/macos/CHANGELOG.md apps/macos/package.json)"
           if grep -qx "web" <<<"$names" || [[ -n "$site_inputs" ]]; then echo "web=true"; else echo "web=false"; fi >> "$GITHUB_OUTPUT"
+          # The cask isn't a package, so turbo can't tell when it changes.
+          cask_inputs="$(git diff --name-only "$TURBO_SCM_BASE" "$head" -- apps/macos/Casks apps/macos/scripts/cask-test.sh .github/workflows/ci.yml)"
+          if [[ -n "$cask_inputs" ]]; then echo "cask=true"; else echo "cask=false"; fi >> "$GITHUB_OUTPUT"
 
   web:
     needs: check
@@ -85,4 +88,17 @@ jobs:
       # Its own step: in the line above, turbo would run it beside the build, in the same apps/macos/.build.
       - run: bunx turbo run contrast --filter=@peony/macos
       - run: bunx turbo run e2e --filter=@peony/macos
+        timeout-minutes: 10
+
+  cask:
+    needs: check
+    if: needs.check.outputs.cask == 'true'
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: apps/macos/scripts/cask-test.sh
         timeout-minutes: 10
