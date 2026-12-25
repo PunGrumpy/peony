@@ -1,5 +1,12 @@
 # @peony/macos
 
+## 0.6.1
+
+### Patch Changes
+
+- 57b1839: Upgrading Peony with Homebrew no longer removes its helper, so you aren't asked for your password after every upgrade. The upgrade to this version still removes it one last time, so Homebrew and Peony each ask once more. After that, Peony asks only when the helper itself changes. `brew uninstall peony` still removes the helper, and if you cancel its password prompt, running it again finishes the job. If you are still asked after each upgrade, allow your terminal in System Settings > Privacy & Security > App Management.
+- d57a217: When NetBird signs you out while its VPN is on, most often because your sign-in expired, Peony now says so and offers Sign In. It used to show the VPN as off, with no reason. This also works when it happens while your Mac sleeps or while the network is slow to come back. While NetBird says it is reconnecting, its VPN stays on in Peony, however long that takes. This needs NetBird 0.67 or later.
+
 ## 0.6.0
 
 ### Minor Changes
