@@ -81,14 +81,21 @@ answers="$dir/netbird.answers"
 case "$*" in
   "status --json")
     # Each call takes the next line of netbird.answers, "<management.connected> <daemonStatus>", and the
-    # last line stays. "-" leaves daemonStatus out, like an older NetBird. "fail" gives no answer.
+    # last line stays. "-" leaves daemonStatus out, like an older NetBird. "fail" gives no answer. With
+    # "held" as a third field, the answer waits for netbird.let-go.
     if [[ -s "$answers" ]]; then
-      read -r connected daemon < "$answers"
+      read -r connected daemon held < "$answers"
       [[ "$(wc -l < "$answers")" -le 1 ]] || sed -i '' 1d "$answers"
     else
       connected="$(cat "$state")"
       [[ "$connected" == true ]] && daemon=Connected || daemon=Idle
     fi
+    [[ -z "$held" ]] || touch "$dir/netbird.holding"
+    # Peony gives up on an answer after 5 s, so a held one never has to wait longer.
+    for _ in $(seq 60); do
+      [[ -n "$held" && ! -e "$dir/netbird.let-go" ]] || break
+      sleep 0.1
+    done
     [[ "$connected" != fail ]] || exit 1
     [[ "$daemon" == - ]] && daemon="" || daemon="\"daemonStatus\":\"$daemon\","
     [[ "$connected" == true ]] && ip=100.92.0.2/16 || ip=""
@@ -362,6 +369,7 @@ begin_on() {
   check "$1 is on before the next event" reply 0 '.outcome == "done" and .tunnel.state == "on"'
   statuses="$(status_calls)"
   commands="$(other_calls)"
+  rm -f "$tools/netbird.holding" "$tools/netbird.let-go"
 }
 
 # How often Peony asked the client for its status since begin_on, and whether it asked for nothing else.
@@ -390,12 +398,20 @@ watch_looks() {
   done
 }
 
+# Returns once the client holds an answer. let_go lets it answer.
+wait_for_held_look() {
+  local end=$((SECONDS + 60))
+  while [[ ! -e "$tools/netbird.holding" ]] && (( SECONDS < end )); do sleep 0.1; done
+}
+let_go() { touch "$tools/netbird.let-go"; }
+
 still_on() { reply 0 '.tunnel.state == "on"' && (( $(looks) >= $1 )) && ran_nothing; }
+looked_once() { [[ "$(looks)" == 1 ]]; }
 still_on_netbird() { still_on "$1" && reply 0 '.tunnel.address == "100.92.0.2"'; }
 signed_out() {
   reply 0 '.tunnel.state == "failed" and (.tunnel.failure.message | contains("signed you out") and contains("Sign In"))' && ran_nothing
 }
-off_after_one_look() { reply 0 '.tunnel.state == "off"' && [[ "$(looks)" == 1 ]] && ran_nothing; }
+off_after() { reply 0 '.tunnel.state == "off"' && [[ "$(looks)" == "$1" ]] && ran_nothing; }
 
 begin_on Beta netbird
 netbird_answers "false Connected" "false Connecting" "false SessionExpired" "false NeedsLogin"
@@ -448,6 +464,7 @@ netbird_answers "false Idle"
 replay interfaces
 watch_looks 1
 check "NetBird that turned itself off for sleep still shows on" still_on_netbird 1
+check "Peony asks NetBird once while the Mac is asleep" looked_once
 netbird_answers "false Idle" "false Connecting" "true Connected"
 replay wake
 watch_looks 4
@@ -467,23 +484,38 @@ replay interfaces
 wait_until_not_on
 check "a NetBird sign-in that expired during sleep asks for Sign In" signed_out
 
+# The wake comes while the first look is out, and ends the wait that would take the first Idle as final.
 begin_on Beta netbird
-netbird_answers "false Idle" "false Idle" "false Connecting" "true Connected"
+netbird_answers "false Connecting held" "false Idle" "false Idle" "false Connecting" "true Connected"
+replay interfaces
+wait_for_held_look
 replay wake
-watch_looks 4
-check "NetBird that comes back stayed on after a wake alone" still_on_netbird 4
+let_go
+watch_looks 5
+check "NetBird that comes back stayed on after a wake while Peony was asking" still_on_netbird 5
 
 begin_on Beta netbird
 netbird_answers "false -"
 replay interfaces
 wait_until_not_on
-check "an older NetBird that isn't connected is off at once" off_after_one_look
+check "an older NetBird that isn't connected is off at once" off_after 1
 
 begin_on Beta netbird
 netbird_answers "false Idle"
 replay interfaces
 wait_until_not_on
-check "NetBird turned off elsewhere is off at once" off_after_one_look
+check "NetBird turned off elsewhere is off at once" off_after 1
+
+# The second change comes while the first look is out, so the "connected" it brings back is too old to trust.
+begin_on Beta netbird
+netbird_answers "true Connected held" "false Idle"
+replay interfaces
+wait_for_held_look
+replay interfaces
+sleep 1.5 # Peony waits 0.5 s for the interfaces to settle.
+let_go
+wait_until_not_on
+check "NetBird turned off while Peony was asking is off" off_after 2
 
 begin_on Alpha tailscale
 replay sleep
@@ -491,6 +523,7 @@ echo Stopped > "$tools/tailscale.state"
 replay interfaces
 watch_looks 1
 check "Tailscale that stopped for sleep still shows on" still_on 1
+check "Peony asks Tailscale once while the Mac is asleep" looked_once
 echo Running > "$tools/tailscale.state"
 replay wake
 watch_looks 2
@@ -500,7 +533,7 @@ begin_on Alpha tailscale
 echo NeedsLogin > "$tools/tailscale.state"
 replay interfaces
 wait_until_not_on
-check "Tailscale that is signed out while on is off" off_after_one_look
+check "Tailscale that is signed out while on is off" off_after 1
 
 if (( failures > 0 )); then
   echo "e2e: $failures checks failed. The stand-ins were called with:" >&2
