@@ -30,7 +30,7 @@ final class Connection {
   @ObservationIgnored private var kind: Profile.Kind?
   /// Asks a daemon that may be between two states. `state` ends it once the tunnel isn't on.
   @ObservationIgnored private var looking: Task<Void, Never>?
-  /// An interface changed since `looking` last asked, so a "connected" that is on its way may be too old.
+  /// An interface changed since `looking` last asked, so the answer on its way may be too old to stop at.
   @ObservationIgnored private var changedSinceAsked = false
   @ObservationIgnored private var macIsAsleep = false
   @ObservationIgnored private var before = InterfaceSnapshot(ipv4: [:])
@@ -429,7 +429,7 @@ final class Connection {
         case .off:
           finish()
         case .unknown:
-          stopLooking()
+          if changedSinceAsked, !macIsAsleep { follow = .whileAwake } else { stopLooking() }
         case .lookAgain(let pause):
           try? await Task.sleep(for: pause)
         }

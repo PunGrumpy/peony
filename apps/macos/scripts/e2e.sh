@@ -401,12 +401,18 @@ watch_looks() {
 # Returns once the client holds an answer. let_go lets it answer.
 wait_for_held_look() {
   local end=$((SECONDS + 60))
-  while [[ ! -e "$tools/netbird.holding" ]] && (( SECONDS < end )); do sleep 0.1; done
+  while (( SECONDS < end )); do
+    [[ ! -e "$tools/netbird.holding" ]] || return 0
+    sleep 0.1
+  done
+  echo "e2e: Peony never asked NetBird." >&2
+  exit 1
 }
 let_go() { touch "$tools/netbird.let-go"; }
 
 still_on() { reply 0 '.tunnel.state == "on"' && (( $(looks) >= $1 )) && ran_nothing; }
-looked_once() { [[ "$(looks)" == 1 ]]; }
+# Peony looks again after 1 s, so a second look would have come by now.
+looked_once() { sleep 2; [[ "$(looks)" == 1 ]]; }
 still_on_netbird() { still_on "$1" && reply 0 '.tunnel.address == "100.92.0.2"'; }
 signed_out() {
   reply 0 '.tunnel.state == "failed" and (.tunnel.failure.message | contains("signed you out") and contains("Sign In"))' && ran_nothing
@@ -434,12 +440,12 @@ replay interfaces
 watch_looks 3
 check "NetBird that doesn't answer for a moment stays on" still_on_netbird 3
 
-# More looks than Peony gives a daemon that says nothing new, because one that is reconnecting isn't gone.
+# DaemonFollowTests covers more looks than Peony gives a daemon that says nothing new.
 begin_on Beta netbird
 netbird_answers "false Connecting"
 replay interfaces
 watch_looks 14
-check "NetBird stays on however long it takes to reconnect" still_on_netbird 14
+check "NetBird stays on while it takes long to reconnect" still_on_netbird 14
 netbird_answers "false NeedsLogin"
 wait_until_not_on
 check "a NetBird sign-in that expired during a long reconnect asks for Sign In" signed_out

@@ -50,7 +50,7 @@ public struct DaemonFollow: Equatable, Sendable {
     case .connecting: break
     case .off, nil:
       looksToSpare -= 1
-      if looksToSpare == 0 { return lastAnswer == .off ? .off : .unknown }
+      if looksToSpare <= 0 { return lastAnswer == .off ? .off : .unknown }
     }
     // Each look starts a process, and a daemon can be offline for hours.
     return .lookAgain(after: looks <= 30 ? .seconds(1) : .seconds(5))
