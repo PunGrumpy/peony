@@ -30,6 +30,8 @@ final class Connection {
   @ObservationIgnored private var kind: Profile.Kind?
   /// Asks a daemon that may be between two states. `state` ends it once the tunnel isn't on.
   @ObservationIgnored private var looking: Task<Void, Never>?
+  /// An interface changed since `looking` last asked, so a "connected" that is on its way may be too old.
+  @ObservationIgnored private var changedSinceAsked = false
   @ObservationIgnored private var macIsAsleep = false
   @ObservationIgnored private var before = InterfaceSnapshot(ipv4: [:])
   @ObservationIgnored private var failure: TunnelFailure?
@@ -375,7 +377,7 @@ final class Connection {
 
   private func refreshDaemon() async {
     guard state.address == nil else {
-      if looking == nil { follow(.whileAwake) }
+      if looking == nil { follow(.whileAwake) } else { changedSinceAsked = true }
       return
     }
     let current = attempt
@@ -410,12 +412,13 @@ final class Connection {
     looking = Task {
       var follow = start
       while !Task.isCancelled {
+        changedSinceAsked = false
         let status = await daemon.status()
         guard !Task.isCancelled else { return }
         switch follow.verdict(for: status?.phase, macIsAsleep: macIsAsleep) {
         case .on:
           state = .on(address: status?.address ?? "")
-          stopLooking()
+          if !changedSinceAsked { stopLooking() }
         case .needsLogin:
           if case .netBird = kind {
             state = .failed(.netBirdSignedOut)
