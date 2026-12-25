@@ -37,6 +37,9 @@ final class AppModel {
   @ObservationIgnored private var probeRun = 0
   @ObservationIgnored private var interfaceCheck: Task<Void, Never>?
   @ObservationIgnored private var interfaceWatcher: InterfaceWatcher?
+  #if DEBUG
+  @ObservationIgnored private var systemEventReplay: SystemEventReplay?
+  #endif
   @ObservationIgnored private var control: ControlServer?
   @ObservationIgnored private var shortcuts: GlobalShortcuts?
   /// Set once `adopt` has run, so no press acts on a tunnel Peony hasn't found yet.
@@ -60,6 +63,19 @@ final class AppModel {
     }
     refreshHelperStatus()
     interfaceWatcher = InterfaceWatcher { [weak self] in self?.interfacesMayHaveChanged() }
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.connection.macWillSleep() }
+    }
+    workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.connection.macDidWake() }
+    }
+    #if DEBUG
+    systemEventReplay = SystemEventReplay { [weak self] in
+      self?.lastSnapshot = nil // The real interfaces are the same, and an unchanged snapshot is skipped.
+      self?.interfacesMayHaveChanged()
+    }
+    #endif
   }
 
   // MARK: Panel

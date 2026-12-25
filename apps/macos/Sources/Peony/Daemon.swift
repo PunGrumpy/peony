@@ -9,7 +9,7 @@ enum AppTools {
   #if DEBUG
   /// A folder of stand-in clients for `scripts/e2e.sh`. It only exists in debug builds. With it set the
   /// folder is the whole world: falling back to a real client would let a test run `tailscale down`.
-  private static let standIns = ProcessInfo.processInfo.environment["PEONY_TOOLS_DIR"]
+  static let standIns = ProcessInfo.processInfo.environment["PEONY_TOOLS_DIR"]
   #endif
 
   static func find(_ name: String) -> String? {

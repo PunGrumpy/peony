@@ -11,7 +11,9 @@ final class Connection {
   private(set) var profileID: UUID?
   /// The VPN a switch is heading to, while the old tunnel leaves.
   private(set) var nextProfileID: UUID?
-  private(set) var state: TunnelState = .off
+  private(set) var state: TunnelState = .off {
+    didSet { if state.address == nil { stopLooking() } }
+  }
   private(set) var since: Date?
   /// How long the last switch took, once every host was checked. Nil until then, and for a tunnel Peony adopted.
   private(set) var timing: SwitchTiming?
@@ -26,6 +28,11 @@ final class Connection {
   @ObservationIgnored private var process: TunnelProcess?
   @ObservationIgnored private var daemonUp: Task<Command.Result, Error>?
   @ObservationIgnored private var kind: Profile.Kind?
+  /// Asks a daemon that may be between two states. `state` ends it once the tunnel isn't on.
+  @ObservationIgnored private var looking: Task<Void, Never>?
+  /// An interface changed since `looking` last asked, so the answer on its way may be too old to stop at.
+  @ObservationIgnored private var changedSinceAsked = false
+  @ObservationIgnored private var macIsAsleep = false
   @ObservationIgnored private var before = InterfaceSnapshot(ipv4: [:])
   @ObservationIgnored private var failure: TunnelFailure?
   /// Bumped by each connect, so one that was superseded while suspended can tell.
@@ -369,20 +376,70 @@ final class Connection {
   }
 
   private func refreshDaemon() async {
+    guard state.address == nil else {
+      if looking == nil { follow(.whileAwake) } else { changedSinceAsked = true }
+      return
+    }
     let current = attempt
     let previous = state
     guard let status = await kind?.daemon?.status(), attempt == current, state == previous else { return }
     if status.isConnected, state != .disconnecting {
-      let wasUp = state.address != nil
       state = .on(address: status.address ?? "")
-      if !wasUp {
-        since = .now
-        clock?.up()
-        if let profileID { onUp?(profileID) }
-      }
-    } else if state.address != nil {
-      finish()
+      since = .now
+      clock?.up()
+      if let profileID { onUp?(profileID) }
     }
+  }
+
+  // MARK: Following a daemon
+
+  /// NetBird turns itself off when the Mac goes to sleep and back on when it wakes, so until then
+  /// "off" says nothing about the tunnel.
+  func macWillSleep() {
+    macIsAsleep = true
+    stopLooking()
+  }
+
+  func macDidWake() {
+    macIsAsleep = false
+    if state.address != nil { follow(.afterWake) }
+  }
+
+  /// Asks the daemon of a tunnel that shows on until its answer is final, in place of any run already going.
+  private func follow(_ start: DaemonFollow) {
+    guard let daemon = kind?.daemon else { return }
+    stopLooking()
+    looking = Task {
+      var follow = start
+      while !Task.isCancelled {
+        changedSinceAsked = false
+        let status = await daemon.status()
+        guard !Task.isCancelled else { return }
+        switch follow.verdict(for: status?.phase, macIsAsleep: macIsAsleep) {
+        case .on:
+          state = .on(address: status?.address ?? "")
+          if !changedSinceAsked { stopLooking() }
+        case .needsLogin:
+          if case .netBird = kind {
+            state = .failed(.netBirdSignedOut)
+            since = nil
+          } else {
+            finish()
+          }
+        case .off:
+          finish()
+        case .unknown:
+          if changedSinceAsked, !macIsAsleep { follow = .whileAwake } else { stopLooking() }
+        case .lookAgain(let pause):
+          try? await Task.sleep(for: pause)
+        }
+      }
+    }
+  }
+
+  private func stopLooking() {
+    looking?.cancel()
+    looking = nil
   }
 
   // MARK: Helper process
